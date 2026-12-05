@@ -455,12 +455,26 @@ export function parseEvalRecordsFromJsonl(jsonlText: string): {
   return { records, skippedLines };
 }
 
+const INFRASTRUCTURE_ERROR_REGEX =
+  /("code"\s*:\s*402|HTTP\s*402|prepayment credits are depleted|credit balance|insufficient_quota|API_KEY is not configured|SERVER_CREDITS_DEPLETED)/i;
+
+export function isInfrastructureErrorRecord(rec: EvalRecord): boolean {
+  const err = rec.primaryOutcome?.errorMessage;
+  if (!err) return false;
+  return INFRASTRUCTURE_ERROR_REGEX.test(err);
+}
+
 export function loadStoredEvalRecords(): EvalRecord[] {
   try {
     const raw = window.localStorage.getItem('ortho_sat_v2_eval_records');
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as EvalRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = (parsed as EvalRecord[]).filter((r) => !isInfrastructureErrorRecord(r));
+    if (cleaned.length !== parsed.length) {
+      window.localStorage.setItem('ortho_sat_v2_eval_records', JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
     return [];
   }
@@ -468,7 +482,8 @@ export function loadStoredEvalRecords(): EvalRecord[] {
 
 export function saveStoredEvalRecords(records: EvalRecord[]): void {
   try {
-    window.localStorage.setItem('ortho_sat_v2_eval_records', JSON.stringify(records));
+    const cleaned = records.filter((r) => !isInfrastructureErrorRecord(r));
+    window.localStorage.setItem('ortho_sat_v2_eval_records', JSON.stringify(cleaned));
   } catch {
     // Ignore storage quota issues
   }

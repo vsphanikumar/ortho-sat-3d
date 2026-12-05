@@ -7,7 +7,7 @@ import { createServer as createViteServer } from 'vite';
 import {
   createEvalRouter,
   getConfiguredModelIds,
-  getProviderAvailability,
+  getVerifiedProviderAvailability,
   isAdminPasscodeConfigured,
   SINGLE_PROBE_LIMIT_PER_HOUR,
 } from './server/evalRoutes.ts';
@@ -62,7 +62,7 @@ async function startServer() {
   app.use('/api/eval', createEvalRouter());
   app.use('/api/v1', createEnterpriseRouter());
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
     try {
       const solid = generateMachinableSolid({
         seed: 42,
@@ -78,7 +78,7 @@ async function startServer() {
         forwardProjectorVerified = projectionsEqual(reprojected, proj);
       }
       const passed = sat.status === 'SAT' && forwardProjectorVerified;
-      const providers = getProviderAvailability();
+      const providers = await getVerifiedProviderAvailability();
       res.status(passed ? 200 : 503).json({
         status: passed ? 'ok' : 'degraded',
         service: 'ortho-sat-v2',

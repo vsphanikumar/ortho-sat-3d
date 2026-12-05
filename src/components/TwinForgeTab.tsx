@@ -54,6 +54,7 @@ import {
   THREE_REGIME_PROMPT_MECH,
 } from '../engine/evalBatchCompiler';
 import {
+  isInfrastructureErrorRecord,
   loadStoredEvalRecords,
   parseEvalRecordsFromJsonl,
   saveStoredEvalRecords,
@@ -1071,10 +1072,15 @@ export const TwinForgeTab: React.FC<TwinForgeTabProps> = ({
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data.providers) {
+        setProviderStatus(data.providers as ProviderConfigStatus);
+      }
       if (!res.ok) {
         throw new Error(data.error || `Evaluation server returned HTTP ${res.status}`);
       }
-      const incoming = (data.records ?? []) as EvalRecord[];
+      const incoming = ((data.records ?? []) as EvalRecord[]).filter(
+        (r) => !isInfrastructureErrorRecord(r)
+      );
       setLiveProbeRecords(incoming);
 
       if (incoming.length > 0) {
@@ -1753,24 +1759,35 @@ export const TwinForgeTab: React.FC<TwinForgeTabProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={probingLive || loading}
-                onClick={handleRunInlineProbe}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#06B6D4] hover:bg-[#0891B2] text-slate-950 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                {probingLive ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    Probing Gemini Live…
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    Probe Frontier Models Live
-                  </>
-                )}
-              </button>
+              {providerStatus.geminiBillingDepleted ? (
+                <button
+                  type="button"
+                  onClick={onOpenModelLab}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#F59E0B]/15 hover:bg-[#F59E0B]/25 border border-[#F59E0B]/60 text-[#FDE68A] font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#FBBF24]" />
+                  Server Credits Depleted · Use BYOK
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={probingLive || loading}
+                  onClick={handleRunInlineProbe}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#06B6D4] hover:bg-[#0891B2] text-slate-950 font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {probingLive ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      Probing Gemini Live…
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Probe Frontier Models Live
+                    </>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onStartHumanTest}
@@ -1788,6 +1805,22 @@ export const TwinForgeTab: React.FC<TwinForgeTabProps> = ({
               </button>
             </div>
           </div>
+
+          {providerStatus.geminiBillingDepleted && !liveProbeError && (
+            <div className="mx-4 mt-3 bg-[#171209] border border-[#F59E0B]/40 rounded-md px-3.5 py-2 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
+              <span>
+                {providerStatus.geminiStatusMessage ??
+                  'Server GEMINI_API_KEY prepayment credits are depleted (HTTP 402). Top up AI Studio billing or attach a session BYOK key in Model Lab.'}
+              </span>
+              <button
+                type="button"
+                onClick={onOpenModelLab}
+                className="font-semibold text-[#FDE68A] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Open Model Lab BYOK →
+              </button>
+            </div>
+          )}
 
           {liveProbeError && (
             <div className="mx-4 mt-3 bg-[#1A1014] border border-[#EF4444]/40 rounded-md px-3.5 py-2 text-xs font-mono text-[#FCA5A5]">

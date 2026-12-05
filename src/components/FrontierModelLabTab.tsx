@@ -35,6 +35,7 @@ import {
 import {
   FAILURE_ORIGIN_LABELS,
   computeAllModelMetrics,
+  isInfrastructureErrorRecord,
   loadStoredEvalRecords,
   parseEvalRecordsFromJsonl,
   saveStoredEvalRecords,
@@ -370,8 +371,9 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         });
         const payload = await response.json().catch(() => ({}));
         if (payload.quota) setQuota(payload.quota);
+        if (payload.providers) setProviders(payload.providers);
         if (!response.ok) {
-          if (response.status === 429 || response.status === 403) {
+          if (response.status === 402 || response.status === 429 || response.status === 403) {
             setShowConfigPanel(true);
             setShowAccessDrawer(true);
           }
@@ -379,17 +381,21 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
             payload.error || `Evaluation server returned HTTP ${response.status}`
           );
         }
-        const newRecords = (payload.records ?? []) as EvalRecord[];
-        setRecords((prev) => {
-          let next = [...prev];
-          for (const incoming of newRecords) {
-            next = next.filter(
-              (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
-            );
-            next.push(incoming);
-          }
-          return next;
-        });
+        const newRecords = ((payload.records ?? []) as EvalRecord[]).filter(
+          (r) => !isInfrastructureErrorRecord(r)
+        );
+        if (newRecords.length > 0) {
+          setRecords((prev) => {
+            let next = [...prev];
+            for (const incoming of newRecords) {
+              next = next.filter(
+                (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
+              );
+              next.push(incoming);
+            }
+            return next;
+          });
+        }
         setShowConfigPanel(false);
         setStatusMessage(
           `Completed Single-Task Live Probe across ${newRecords.length} model(s).`
@@ -417,11 +423,12 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         try {
           const parsedErr = JSON.parse(text);
           if (parsedErr.quota) setQuota(parsedErr.quota);
+          if (parsedErr.providers) setProviders(parsedErr.providers);
           if (parsedErr.error) errMsg = parsedErr.error;
         } catch {
           // Keep raw message
         }
-        if (response.status === 403 || response.status === 429) {
+        if (response.status === 402 || response.status === 403 || response.status === 429) {
           setShowConfigPanel(true);
           setShowAccessDrawer(true);
         }
@@ -479,13 +486,25 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                   );
                 }
               }
-              setRecords((prev) => {
-                const filtered = prev.filter(
-                  (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
-                );
-                return [...filtered, incoming];
-              });
+              if (!isInfrastructureErrorRecord(incoming)) {
+                setRecords((prev) => {
+                  const filtered = prev.filter(
+                    (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
+                  );
+                  return [...filtered, incoming];
+                });
+              }
             } else if (eventType === 'error') {
+              if (payload.code === 'SERVER_CREDITS_DEPLETED') {
+                setProviders((prev) => ({
+                  ...prev,
+                  gemini: false,
+                  geminiBillingDepleted: true,
+                  geminiStatusMessage: payload.message ?? prev.geminiStatusMessage,
+                }));
+                setShowConfigPanel(true);
+                setShowAccessDrawer(true);
+              }
               setErrorMessage(payload.message ?? 'Upstream evaluation stream error.');
             } else if (eventType === 'done') {
               if (payload.quota) setQuota(payload.quota);
@@ -577,9 +596,24 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
             Watch where frontier vision models collapse on 3D geometry.
           </h1>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-300">
-            <span className={effectiveProviders.gemini ? 'text-[#34D399] font-medium' : 'text-slate-400'}>
-              Gemini {configLoaded ? (effectiveProviders.gemini ? 'Ready' : 'Not Set') : '…'}
-            </span>
+            {sessionKeys.gemini?.trim() ? (
+              <span className="text-[#34D399] font-medium">Gemini BYOK Active</span>
+            ) : providers.geminiBillingDepleted ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowConfigPanel(true);
+                  setShowAccessDrawer(true);
+                }}
+                className="text-[#FBBF24] hover:text-[#FDE68A] font-medium underline underline-offset-2 cursor-pointer"
+              >
+                Gemini Credits Depleted (402) · Use BYOK
+              </button>
+            ) : (
+              <span className={effectiveProviders.gemini ? 'text-[#34D399] font-medium' : 'text-slate-400'}>
+                Gemini {configLoaded ? (effectiveProviders.gemini ? 'Ready' : 'Not Set') : '…'}
+              </span>
+            )}
             <span className="text-slate-500">·</span>
             <span className={effectiveProviders.openai ? 'text-[#34D399] font-medium' : 'text-slate-400'}>
               OpenAI {configLoaded ? (effectiveProviders.openai ? 'Ready' : 'Optional') : '…'}
@@ -588,7 +622,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
             <span className={effectiveProviders.anthropic ? 'text-[#34D399] font-medium' : 'text-slate-400'}>
               Anthropic {configLoaded ? (effectiveProviders.anthropic ? 'Ready' : 'Optional') : '…'}
             </span>
-            {quota && (
+            {quota && effectiveProviders.gemini && !providers.geminiBillingDepleted && (
               <>
                 <span className="text-slate-500">·</span>
                 <span className="font-mono text-[#22D3EE] tabular-nums">

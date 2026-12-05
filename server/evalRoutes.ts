@@ -77,6 +77,16 @@ function consumeSingleProbeQuota(ip: string): { allowed: boolean; quota: EvalQuo
   return { allowed: true, quota: getIpQuotaStatus(ip, now) };
 }
 
+function refundSingleProbeQuota(ip: string): EvalQuotaStatus {
+  const existing = ipProbeTimestamps.get(ip);
+  if (existing && existing.length > 0) {
+    existing.pop();
+    if (existing.length === 0) ipProbeTimestamps.delete(ip);
+    else ipProbeTimestamps.set(ip, existing);
+  }
+  return getIpQuotaStatus(ip);
+}
+
 function sanitizeSessionKey(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -166,12 +176,99 @@ function readGeminiServerKey(): string | null {
   return k.length > 0 ? k : null;
 }
 
+const BILLING_DEPLETED_REGEX =
+  /("code"\s*:\s*402|\b402\b|prepayment credits are depleted|credit balance|insufficient_quota|billing#prepay)/i;
+
+const BILLING_CHECK_TTL_MS = 10 * 60 * 1000;
+const BILLING_DEPLETED_MESSAGE =
+  'Server GEMINI_API_KEY prepayment credits are depleted (HTTP 402). Top up AI Studio billing or supply a funded session BYOK key in Model Lab.';
+
+let serverGeminiBillingState: {
+  status: 'UNKNOWN' | 'OK' | 'DEPLETED';
+  reason: string | null;
+  checkedAtMs: number;
+} = {
+  status: 'UNKNOWN',
+  reason: null,
+  checkedAtMs: 0,
+};
+
+let inFlightBillingCheck: Promise<void> | null = null;
+
+function isBillingDepletedError(errOrMessage: unknown): boolean {
+  const msg = errOrMessage instanceof Error ? errOrMessage.message : String(errOrMessage ?? '');
+  return BILLING_DEPLETED_REGEX.test(msg);
+}
+
+function markServerGeminiDepleted(reason?: string): void {
+  serverGeminiBillingState = {
+    status: 'DEPLETED',
+    reason: reason || BILLING_DEPLETED_MESSAGE,
+    checkedAtMs: Date.now(),
+  };
+}
+
+function markServerGeminiOk(): void {
+  serverGeminiBillingState = {
+    status: 'OK',
+    reason: null,
+    checkedAtMs: Date.now(),
+  };
+}
+
 export function getProviderAvailability(): ProviderConfigStatus {
+  const hasGeminiKey = readGeminiServerKey() !== null;
+  const depleted = hasGeminiKey && serverGeminiBillingState.status === 'DEPLETED';
   return {
-    gemini: readGeminiServerKey() !== null,
+    gemini: hasGeminiKey && !depleted,
     openai: readConfiguredOptionalKey(process.env.OPENAI_API_KEY) !== null,
     anthropic: readConfiguredOptionalKey(process.env.ANTHROPIC_API_KEY) !== null,
+    geminiBillingDepleted: depleted,
+    geminiStatusMessage: depleted ? serverGeminiBillingState.reason : null,
   };
+}
+
+export async function getVerifiedProviderAvailability(): Promise<ProviderConfigStatus> {
+  const serverKey = readGeminiServerKey();
+  if (!serverKey) {
+    return getProviderAvailability();
+  }
+
+  const ageMs = Date.now() - serverGeminiBillingState.checkedAtMs;
+  if (serverGeminiBillingState.status !== 'UNKNOWN' && ageMs < BILLING_CHECK_TTL_MS) {
+    return getProviderAvailability();
+  }
+
+  if (!inFlightBillingCheck) {
+    inFlightBillingCheck = (async () => {
+      try {
+        const ai = createGeminiClient(serverKey);
+        if (!ai) return;
+        const probePromise = ai.models.generateContent({
+          model: 'gemini-3.8-flash',
+          contents: 'OK',
+          config: { maxOutputTokens: 8, temperature: 0 },
+        });
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('probe_timeout')), 4500)
+        );
+        await Promise.race([probePromise, timeoutPromise]);
+        markServerGeminiOk();
+      } catch (err) {
+        if (isBillingDepletedError(err)) {
+          markServerGeminiDepleted();
+        } else {
+          // Non-billing transient error or timeout: avoid falsely marking depleted
+          serverGeminiBillingState.checkedAtMs = Date.now();
+        }
+      } finally {
+        inFlightBillingCheck = null;
+      }
+    })();
+  }
+
+  await inFlightBillingCheck;
+  return getProviderAvailability();
 }
 
 export function getConfiguredModelIds(): string[] {
@@ -378,36 +475,47 @@ async function callGeminiModel(
   }
 
   return withTransientRetry(async () => {
-    const response = await ai.models.generateContent({
-      model: modelId,
-      contents: { parts },
-      config,
-    });
+    try {
+      const response = await ai.models.generateContent({
+        model: modelId,
+        contents: { parts },
+        config,
+      });
 
-    const rawOutput = (response.text ?? '').trim();
-    const finishReason = response.candidates?.[0]?.finishReason;
-    if (finishReason === 'MAX_TOKENS' && !rawOutput.endsWith('}')) {
-      throw new Error(
-        `Model ${modelId} hit MAX_TOKENS before emitting a complete JSON verdict.`
-      );
+      if (!sessionApiKey) {
+        markServerGeminiOk();
+      }
+
+      const rawOutput = (response.text ?? '').trim();
+      const finishReason = response.candidates?.[0]?.finishReason;
+      if (finishReason === 'MAX_TOKENS' && !rawOutput.endsWith('}')) {
+        throw new Error(
+          `Model ${modelId} hit MAX_TOKENS before emitting a complete JSON verdict.`
+        );
+      }
+
+      const usage = response.usageMetadata as
+        | {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+            thoughtsTokenCount?: number;
+            totalTokenCount?: number;
+          }
+        | undefined;
+
+      return {
+        rawOutput,
+        promptTokens: usage?.promptTokenCount ?? 0,
+        outputTokens: usage?.candidatesTokenCount ?? 0,
+        thinkingTokens: usage?.thoughtsTokenCount ?? 0,
+        totalTokens: usage?.totalTokenCount ?? 0,
+      };
+    } catch (err) {
+      if (!sessionApiKey && isBillingDepletedError(err)) {
+        markServerGeminiDepleted();
+      }
+      throw err;
     }
-
-    const usage = response.usageMetadata as
-      | {
-          promptTokenCount?: number;
-          candidatesTokenCount?: number;
-          thoughtsTokenCount?: number;
-          totalTokenCount?: number;
-        }
-      | undefined;
-
-    return {
-      rawOutput,
-      promptTokens: usage?.promptTokenCount ?? 0,
-      outputTokens: usage?.candidatesTokenCount ?? 0,
-      thinkingTokens: usage?.thoughtsTokenCount ?? 0,
-      totalTokens: usage?.totalTokenCount ?? 0,
-    };
   }, 3);
 }
 
@@ -825,10 +933,11 @@ export function createEvalRouter(): express.Router {
   const router = express.Router();
 
   // Provider configuration + per-IP quota status (booleans & counters only — never returns keys)
-  router.get('/config', (req: Request, res: Response) => {
+  router.get('/config', async (req: Request, res: Response) => {
     const ip = getClientIp(req);
+    const providers = await getVerifiedProviderAvailability();
     res.json({
-      providers: getProviderAvailability(),
+      providers,
       catalog: EVAL_MODEL_CATALOG,
       quota: getIpQuotaStatus(ip),
     });
@@ -851,8 +960,24 @@ export function createEvalRouter(): express.Router {
     const isAdmin = verifyAdminPasscode(req, body.adminPasscode);
     const fullByok = hasFullByokForModels(modelIds, sessionKeys);
     const ip = getClientIp(req);
+    const usesServerGemini =
+      !sessionKeys.gemini && modelIds.some((m) => inferProvider(m) === 'gemini');
+
+    if (usesServerGemini) {
+      const verified = await getVerifiedProviderAvailability();
+      if (verified.geminiBillingDepleted) {
+        res.status(402).json({
+          error: BILLING_DEPLETED_MESSAGE,
+          code: 'SERVER_CREDITS_DEPLETED',
+          providers: verified,
+          quota: getIpQuotaStatus(ip),
+        });
+        return;
+      }
+    }
 
     let quota = getIpQuotaStatus(ip);
+    let consumedQuota = false;
     if (!isAdmin && !fullByok) {
       const check = consumeSingleProbeQuota(ip);
       quota = check.quota;
@@ -864,6 +989,7 @@ export function createEvalRouter(): express.Router {
         });
         return;
       }
+      consumedQuota = true;
     }
 
     const runId =
@@ -882,6 +1008,24 @@ export function createEvalRouter(): express.Router {
           includeBlindControl,
           sessionKeys
         );
+        if (
+          usesServerGemini &&
+          rec.provider === 'gemini' &&
+          rec.primaryOutcome.errorMessage &&
+          isBillingDepletedError(rec.primaryOutcome.errorMessage)
+        ) {
+          markServerGeminiDepleted();
+          if (consumedQuota) {
+            quota = refundSingleProbeQuota(ip);
+          }
+          res.status(402).json({
+            error: BILLING_DEPLETED_MESSAGE,
+            code: 'SERVER_CREDITS_DEPLETED',
+            providers: getProviderAvailability(),
+            quota,
+          });
+          return;
+        }
         records.push(rec);
       }
       res.json({ runId, records, quota });
@@ -919,6 +1063,21 @@ export function createEvalRouter(): express.Router {
     const fullByok = hasFullByokForModels(modelIds, sessionKeys);
     const ip = getClientIp(req);
     let quota = getIpQuotaStatus(ip);
+
+    const usesServerGemini =
+      !sessionKeys.gemini && modelIds.some((m) => inferProvider(m) === 'gemini');
+    if (usesServerGemini) {
+      const verified = await getVerifiedProviderAvailability();
+      if (verified.geminiBillingDepleted) {
+        res.status(402).json({
+          error: BILLING_DEPLETED_MESSAGE,
+          code: 'SERVER_CREDITS_DEPLETED',
+          providers: verified,
+          quota,
+        });
+        return;
+      }
+    }
 
     if (body.tasks.length > 1) {
       if (!isAdmin && !fullByok) {
@@ -968,10 +1127,11 @@ export function createEvalRouter(): express.Router {
     let completedSteps = 0;
 
     try {
+      let billingHalted = false;
       for (let tIdx = 0; tIdx < body.tasks.length; tIdx++) {
         const task = body.tasks[tIdx];
         for (const modelId of modelIds) {
-          if (aborted) break;
+          if (aborted || billingHalted) break;
 
           writeEvent('progress', {
             completedSteps,
@@ -989,6 +1149,22 @@ export function createEvalRouter(): express.Router {
             includeBlindControl,
             sessionKeys
           );
+
+          if (
+            usesServerGemini &&
+            record.provider === 'gemini' &&
+            record.primaryOutcome.errorMessage &&
+            isBillingDepletedError(record.primaryOutcome.errorMessage)
+          ) {
+            markServerGeminiDepleted();
+            billingHalted = true;
+            writeEvent('error', {
+              code: 'SERVER_CREDITS_DEPLETED',
+              message: BILLING_DEPLETED_MESSAGE,
+            });
+            break;
+          }
+
           completedSteps++;
 
           writeEvent('record', record);
@@ -1001,16 +1177,18 @@ export function createEvalRouter(): express.Router {
             activeTaskFamily: task.taskFamily,
           });
         }
-        if (aborted) break;
+        if (aborted || billingHalted) break;
       }
 
-      writeEvent('done', {
-        runId,
-        completedSteps,
-        totalSteps,
-        aborted,
-        quota,
-      });
+      if (!billingHalted) {
+        writeEvent('done', {
+          runId,
+          completedSteps,
+          totalSteps,
+          aborted,
+          quota,
+        });
+      }
     } catch (err) {
       writeEvent('error', {
         message: err instanceof Error ? err.message : String(err),

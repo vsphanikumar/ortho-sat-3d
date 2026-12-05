@@ -166,15 +166,15 @@ const StudioEnvironment: React.FC = () => {
 };
 
 /**
- * Ensures WebGL context listeners are cleaned up and GPU render lists / geometries
- * are released cleanly on unmount (e.g. when switching Studio tabs), preventing
- * WebGL: CONTEXT_LOST accumulation.
+ * Handles WebGL context lost/restored events cleanly without traversing/disposing
+ * sibling geometries (each scene child disposes its own resources, preventing React 19
+ * StrictMode double-effect cleanup from wiping active geometries on first mount).
  */
 const WebGLDisposalGuard: React.FC<{
   onContextLost: () => void;
   onContextRestored: () => void;
 }> = ({ onContextLost, onContextRestored }) => {
-  const { gl, scene } = useThree();
+  const { gl } = useThree();
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -192,23 +192,32 @@ const WebGLDisposalGuard: React.FC<{
     return () => {
       canvas.removeEventListener('webglcontextlost', handleLost);
       canvas.removeEventListener('webglcontextrestored', handleRestored);
-      scene.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
-          mesh.geometry.dispose();
-        }
-        if (mesh.material) {
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          for (const mat of mats) {
-            if (typeof mat.dispose === 'function') {
-              mat.dispose();
-            }
-          }
-        }
-      });
-      gl.renderLists?.dispose();
     };
-  }, [gl, scene, onContextLost, onContextRestored]);
+  }, [gl, onContextLost, onContextRestored]);
+
+  return null;
+};
+
+/**
+ * Forces an explicit Three.js resize & render tick whenever ResizeObserver reports
+ * non-zero viewport dimensions (prevents blank first frames in split-screen iframes).
+ */
+const ViewportResizeSync: React.FC<{ width: number; height: number }> = ({
+  width,
+  height,
+}) => {
+  const { gl, camera, invalidate } = useThree();
+
+  useEffect(() => {
+    if (width <= 0 || height <= 0) return;
+    gl.setSize(width, height, false);
+    if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const pCam = camera as THREE.PerspectiveCamera;
+      pCam.aspect = width / height;
+      pCam.updateProjectionMatrix();
+    }
+    invalidate();
+  }, [gl, camera, invalidate, width, height]);
 
   return null;
 };
@@ -223,8 +232,9 @@ const CameraRig: React.FC<{
   gridN: GridSize;
 }> = ({ preset, presetNonce, sideAxis, gridN }) => {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const animatingRef = useRef<boolean>(false);
+  const initializedRef = useRef<boolean>(false);
 
   useEffect(() => {
     const d = gridN * 1.9 + 2.4;
@@ -237,8 +247,18 @@ const CameraRig: React.FC<{
     } else {
       _camTargetPos.set(sideAxis === 'RIGHT' ? d * 1.15 : -d * 1.15, 0.01, 0);
     }
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      camera.position.copy(_camTargetPos);
+      camera.lookAt(_originVec);
+      controlsRef.current?.target.copy(_originVec);
+      controlsRef.current?.update();
+      animatingRef.current = false;
+      invalidate();
+      return;
+    }
     animatingRef.current = true;
-  }, [preset, presetNonce, sideAxis, gridN]);
+  }, [preset, presetNonce, sideAxis, gridN, camera, invalidate]);
 
   useFrame((_, delta) => {
     if (!animatingRef.current) return;
@@ -269,6 +289,43 @@ const CameraRig: React.FC<{
     />
   );
 };
+
+function MountKickstart() {
+  const { gl, scene, camera, invalidate } = useThree();
+
+  useEffect(() => {
+    let raf2 = 0;
+    const syncAndRender = () => {
+      const parent = gl.domElement.parentElement;
+      if (parent) {
+        const { clientWidth, clientHeight } = parent;
+        if (clientWidth > 0 && clientHeight > 0) {
+          gl.setSize(clientWidth, clientHeight, false);
+          if ('aspect' in camera) {
+            (camera as THREE.PerspectiveCamera).aspect = clientWidth / clientHeight;
+            camera.updateProjectionMatrix();
+          }
+        }
+      }
+      gl.render(scene, camera);
+      invalidate();
+    };
+
+    const raf1 = requestAnimationFrame(() => {
+      syncAndRender();
+      raf2 = requestAnimationFrame(syncAndRender);
+    });
+    const timer = window.setTimeout(syncAndRender, 120);
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+      window.clearTimeout(timer);
+    };
+  }, [gl, scene, camera, invalidate]);
+
+  return null;
+}
 
 /**
  * Translucent glass-box projection shadow planes displaying exact SOLID & DASHED
@@ -922,6 +979,35 @@ export const ProofScene3D: React.FC<ProofScene3DProps> = ({
   const [presetNonce, setPresetNonce] = useState<number>(0);
   const [animKey, setAnimKey] = useState<number>(0);
   const [contextLost, setContextLost] = useState<boolean>(false);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      if (w > 0 && h > 0) {
+        setViewportSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+      }
+    };
+    measure();
+    const raf = window.requestAnimationFrame(measure);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.cancelAnimationFrame(raf);
+    }
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(el);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
 
   const canShowWitness = Boolean(witnessV);
   const canShowWitness2 = Boolean(witnessV && witnessV2);
@@ -1052,7 +1138,8 @@ export const ProofScene3D: React.FC<ProofScene3DProps> = ({
 
       {/* 3D Viewport */}
       <div
-        className={`relative w-full flex-1 bg-[#06090D] ${
+        ref={viewportRef}
+        className={`relative w-full min-w-0 flex-1 bg-[#06090D] ${
           compact ? 'min-h-[300px] h-[300px]' : 'min-h-[340px] lg:min-h-[380px]'
         }`}
       >
@@ -1064,11 +1151,13 @@ export const ProofScene3D: React.FC<ProofScene3DProps> = ({
         ) : (
           <Canvas
             dpr={isSoftwareGl ? 1 : [1, 2]}
+            resize={{ scroll: false, debounce: { scroll: 50, resize: 0 } }}
             gl={{
               antialias: !isSoftwareGl,
+              alpha: false,
+              powerPreference: 'high-performance',
               toneMapping: THREE.ACESFilmicToneMapping,
               toneMappingExposure: 1.1,
-              powerPreference: 'high-performance',
             }}
             camera={{
               fov: 38,
@@ -1076,11 +1165,17 @@ export const ProofScene3D: React.FC<ProofScene3DProps> = ({
               far: 100,
               position: [gridN * 1.45, gridN * 1.15, gridN * 1.55],
             }}
+            onCreated={({ gl, scene, camera }) => {
+              gl.setClearColor('#06090D', 1);
+              gl.render(scene, camera);
+            }}
           >
+            <MountKickstart />
             <WebGLDisposalGuard
               onContextLost={() => setContextLost(true)}
               onContextRestored={() => setContextLost(false)}
             />
+            <ViewportResizeSync width={viewportSize.width} height={viewportSize.height} />
             <color attach="background" args={['#06090D']} />
             <fog attach="fog" args={['#06090D', gridN * 3.8, gridN * 7.5]} />
             <StudioEnvironment />

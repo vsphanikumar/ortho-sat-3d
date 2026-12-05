@@ -103,6 +103,8 @@ export interface ProviderConfigStatus {
   gemini: boolean;
   openai: boolean;
   anthropic: boolean;
+  geminiBillingDepleted?: boolean;
+  geminiStatusMessage?: string | null;
 }
 
 export interface EvalQuotaStatus {
