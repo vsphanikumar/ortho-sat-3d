@@ -15,7 +15,7 @@ ORTHO-SAT v2 directly satisfies every **Track 2 Visual Task Factory** contract i
 - **`Needs vision`**: Verified via a built-in **Blind-Image Control** (exact same prompt evaluated with no image attached) and paired counterfactual twins whose answers flip (`POSSIBLE` $\leftrightarrow$ `IMPOSSIBLE`) across a single localized edge edit $\Omega_\Delta$.
 - **`Answer known` (Independent Ground Truth)**: Every `SAT` witness solid is cross-checked by an **independent deterministic forward orthographic projector** (`src/engine/forwardProjector.ts`) that shares zero solver backtracking code with `src/engine/dualSatSolver.ts`.
 - **Zero-Shortcut Pixel Certification (`DROP-NEVER-EDIT`)**: `src/engine/pixelAudit.ts` inspects the final rasterized `1200×900` PNG `ImageData` (stroke width, dash-gap clearance, Michelson contrast, zero callout-stroke collision, `outsideRoiMaxPixelDiff === 0` outside $\Omega_\Delta$, and stripped non-critical PNG chunks leaving only `IHDR`/`PLTE`/`IDAT`/`IEND`).
-- **4-Rung Diagnostic Ladder**: Separates **Rung 0** (Control D single-edge perception on the byte-identical PNG), **Rung 1** (2-view width/depth alignment), **Rung 2** (3-view visible-only 3D), and **Rung 3** (full 3-view hidden-line 3D synthesis across Families A, B, and C).
+- **4-Rung Diagnostic Ladder & Prompt Templates**: Separates **Rung 0** (Control D single-edge perception on the byte-identical PNG), **Rung 1** (2-view width/depth alignment), **Rung 2** (3-view visible-only 3D), and **Rung 3** (full 3-view hidden-line 3D synthesis across Families A, B, and C, plus Three-Regime `UNIQUE` / `AMBIGUOUS` / `IMPOSSIBLE` classification). All canonical evaluation prompt templates live in **`src/engine/evalBatchCompiler.ts`** (`THREE_REGIME_PROMPT_MECH`, `THREE_REGIME_PROMPT_ARCH`, `FAMILY_A_PROMPT_*`, `FAMILY_B_PROMPT`, `FAMILY_C_PROMPT`, `RUNG_1_PROMPT`, `RUNG_2_PROMPT`), dataset export prompt strings in **`src/engine/batchFactory.ts`**, and strict JSON system instructions in **`server/evalRoutes.ts`** (`buildStrictJsonPrompt`).
 
 ---
 
@@ -45,10 +45,14 @@ npm install
 #    zero PNG metadata leaks, and exact single-edge MUS minimality.
 npm test
 
-# 3. Headless deterministic 48-task dataset rebuild (Rungs 0-3, Families A/B/C, ASME/ISO, Mech/Arch)
+# 3. Headless deterministic 48-task dataset rebuild (default --seed 42; Rungs 0-3, Families A/B/C, ASME/ISO, Mech/Arch)
 #    Exports dist-dataset/ (tasks.jsonl, answer_key.jsonl, audit_report.json, images/<uuid>.png)
 #    and prints the deterministic Manifest SHA-256 hash.
-npm run rebuild-all
+npm run rebuild-all -- --seed 42
+
+# 3b. Fast 1-second literal seed reproducibility check (same --seed produces the exact same blueprint PNGs & SHA-256):
+#     Re-running with --seed 42 always yields MANIFEST SHA-256: 2ccc0f378743a14071c9b52d3c5cc7f41fb0db3ac6a6f98907f2d743a7fa63bd
+npx tsx scripts/rebuild.ts --seed 42 --count 2 --out dist-seed42
 
 # 4. (Optional) Export into the official Hack2skill / Innodata schema adapter template
 npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
@@ -56,6 +60,13 @@ npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
 # 5. Start the full-stack ORTHO-SAT Studio web app & API server (port 3000)
 npm run dev
 ```
+
+### Key Implementation Paths
+- **Formal Dual-SAT & MUS Solver**: `src/engine/dualSatSolver.ts`
+- **Independent Forward Projector Oracle**: `src/engine/forwardProjector.ts`
+- **Deterministic CAD Vector Renderer & Post-Render Pixel Audit**: `src/engine/renderer.ts`, `src/engine/pixelAudit.ts`
+- **Evaluation Prompt Templates & Strict JSON Schemas**: `src/engine/evalBatchCompiler.ts`, `src/engine/batchFactory.ts`, `server/evalRoutes.ts` (`buildStrictJsonPrompt`)
+- **Headless Seeded Rebuild CLI**: `scripts/rebuild.ts` (`--seed`, `--count`, `--out`)
 
 ### Environment Variables (`.env.example`)
 All API secrets stay strictly server-side (`process.env`):
