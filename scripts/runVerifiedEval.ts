@@ -19,16 +19,22 @@ import type { EvalRecord, EvalSuiteSize } from '../src/types/eval.ts';
 function parseArgs(argv: string[]) {
   let suite: EvalSuiteSize = 'PILOT_16';
   let seed = 42;
-  const defaultModel = process.env.GEMINI_EVAL_MODEL?.trim() || 'gemini-2.5-flash';
-  let models = [defaultModel];
+  const defaultModels = process.env.GEMINI_EVAL_MODEL?.trim()
+    ? process.env.GEMINI_EVAL_MODEL.trim().split(',').map((m) => m.trim()).filter(Boolean)
+    : ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+  let models = defaultModels;
   let outPath = 'public/data/verified_eval_run.jsonl';
   let serverUrl = 'http://127.0.0.1:3000';
+  let start = 0;
+  let limit = 0;
+  let append = false;
+  let delayMs = 2000;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--suite' && argv[i + 1]) {
       const val = argv[++i].toUpperCase();
-      if (val === 'PILOT_16' || val === 'BENCHMARK_48') suite = val;
+      if (val === 'PROBE_SINGLE' || val === 'PILOT_16' || val === 'BENCHMARK_48') suite = val;
     } else if (arg === '--seed' && argv[i + 1]) {
       seed = Number(argv[++i]) || 42;
     } else if (arg === '--models' && argv[i + 1]) {
@@ -40,13 +46,23 @@ function parseArgs(argv: string[]) {
       outPath = argv[++i];
     } else if (arg === '--server' && argv[i + 1]) {
       serverUrl = argv[++i];
+    } else if (arg === '--start' && argv[i + 1]) {
+      start = Math.max(0, Number(argv[++i]) || 0);
+    } else if (arg === '--limit' && argv[i + 1]) {
+      limit = Math.max(0, Number(argv[++i]) || 0);
+    } else if (arg === '--append') {
+      append = true;
+    } else if (arg === '--delay-ms' && argv[i + 1]) {
+      delayMs = Math.max(0, Number(argv[++i]) || 0);
     }
   }
-  return { suite, seed, models, outPath, serverUrl };
+  return { suite, seed, models, outPath, serverUrl, start, limit, append, delayMs };
 }
 
 async function main() {
-  const { suite, seed, models, outPath, serverUrl } = parseArgs(process.argv.slice(2));
+  const { suite, seed, models, outPath, serverUrl, start, limit, append, delayMs } = parseArgs(
+    process.argv.slice(2)
+  );
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
@@ -54,8 +70,11 @@ async function main() {
 
   registerNodeSvgRasterizer();
   console.log(`Compiling ${suite} suite (seed=${seed}) across models: ${models.join(', ')}...`);
-  const tasks = await compileEvalBatch(suite, seed);
-  console.log(`Compiled ${tasks.length} certified tasks. Executing live evaluations via ${serverUrl}...`);
+  const allTasks = await compileEvalBatch(suite, seed);
+  const tasks = limit > 0 ? allTasks.slice(start, start + limit) : allTasks.slice(start);
+  console.log(
+    `Compiled ${allTasks.length} certified tasks (running ${tasks.length} from index ${start}). Executing live evaluations via ${serverUrl}...`
+  );
 
   const records: EvalRecord[] = [];
   for (let i = 0; i < tasks.length; i++) {
@@ -86,8 +105,18 @@ async function main() {
         `Evaluation halted on ${task.taskId} (HTTP ${data.statusCode ?? res.status}): ${data.message || data.error || JSON.stringify(data)}`
       );
     }
-    records.push(...((data.records ?? []) as EvalRecord[]));
-    console.log(`  [${i + 1}/${tasks.length}] ${task.taskId} (${task.taskFamily}) completed`);
+    const batchRecords = (data.records ?? []) as EvalRecord[];
+    records.push(...batchRecords);
+    const summary = batchRecords
+      .map(
+        (r) =>
+          `${r.modelId}=${r.strictPass ? 'PASS' : r.failureOrigin} (${r.primaryOutcome.parsedAnswer ?? 'ERR'}/${r.primaryOutcome.groundTruth})`
+      )
+      .join(' | ');
+    console.log(`  [${i + 1}/${tasks.length}] ${task.taskId} (${task.taskFamily}) -> ${summary}`);
+    if (delayMs > 0 && i < tasks.length - 1) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
 
   const serialized = `${serializeEvalRecordsToJsonl(records)}\n`;
@@ -97,8 +126,13 @@ async function main() {
 
   const resolved = path.resolve(process.cwd(), outPath);
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  fs.writeFileSync(resolved, serialized, 'utf8');
-  console.log(`Wrote ${records.length} verified empirical records to ${resolved}`);
+  if (append && fs.existsSync(resolved)) {
+    fs.appendFileSync(resolved, serialized, 'utf8');
+    console.log(`Appended ${records.length} verified empirical records to ${resolved}`);
+  } else {
+    fs.writeFileSync(resolved, serialized, 'utf8');
+    console.log(`Wrote ${records.length} verified empirical records to ${resolved}`);
+  }
 }
 
 main().catch((err) => {

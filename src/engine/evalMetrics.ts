@@ -461,7 +461,7 @@ export function parseEvalRecordsFromJsonl(jsonlText: string): {
 }
 
 const INFRASTRUCTURE_ERROR_REGEX =
-  /("code"\s*:\s*(?:402|429)|HTTP\s*(?:402|429)|\b402\b|prepayment credits are depleted|credit balance|insufficient_quota|RESOURCE_EXHAUSTED|API_KEY is not configured|SERVER_CREDITS_DEPLETED|billing#prepay)/i;
+  /("code"\s*:\s*(?:402|404|429)|HTTP\s*(?:402|404|429)|\b402\b|prepayment credits are depleted|credit balance|insufficient_quota|RESOURCE_EXHAUSTED|NOT_FOUND|no longer available to new users|API_KEY is not configured|SERVER_CREDITS_DEPLETED|billing#prepay)/i;
 
 export function isInfrastructureErrorRecord(rec: EvalRecord): boolean {
   const outcomes = [

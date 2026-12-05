@@ -136,7 +136,8 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
   const [adminPasscode, setAdminPasscode] = useState('');
 
   const [selectedModels, setSelectedModels] = useState<string[]>([
-    'gemini-2.5-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash-lite',
   ]);
   const [customAnthropicModel, setCustomAnthropicModel] = useState('');
   const [suiteSize, setSuiteSize] = useState<EvalSuiteSize>('SINGLE_PROBE');
@@ -546,7 +547,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                   );
                 } else if (/RESOURCE_EXHAUSTED|429/i.test(firstErr)) {
                   setProbeBanner(
-                    `Free-tier rate limit reached for ${incoming.modelId} — try gemini-2.5-flash or use BYOK.`
+                    `Free-tier rate limit reached for ${incoming.modelId} — try gemini-3.1-flash-lite or use BYOK.`
                   );
                 } else {
                   setErrorMessage(
@@ -1140,7 +1141,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
               <tbody className="divide-y divide-[#1E293B]">
                 {(selectedModels.length > 0
                   ? selectedModels
-                  : ['gemini-2.5-flash']
+                  : ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']
                 ).map((modelId) => (
                   <tr key={modelId} className="text-slate-400">
                     <td className="px-4 py-3 font-semibold text-slate-200">{modelId}</td>

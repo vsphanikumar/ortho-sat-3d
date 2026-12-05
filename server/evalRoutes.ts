@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import express, { type Request, type Response } from 'express';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   EVAL_MODEL_CATALOG,
   type EvalProvider,
@@ -21,8 +21,8 @@ const MAX_PNG_DATA_URL_CHARS = 6_500_000; // ~5 MB PNG ceiling
 const MAX_SUITE_TASKS = 120;
 const MAX_MODELS_PER_RUN = 10;
 
-export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_EVAL_MODEL || 'gemini-2.5-flash';
-export const DEFAULT_PROBE_MODELS = [DEFAULT_GEMINI_MODEL];
+export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_EVAL_MODEL || 'gemini-3.1-flash-lite';
+export const DEFAULT_PROBE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 
 export const SINGLE_PROBE_LIMIT_PER_HOUR = 5;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
@@ -175,9 +175,39 @@ function readConfiguredOptionalKey(rawValue: string | undefined): string | null 
 }
 
 function readGeminiServerKey(): string | null {
-  const k = process.env.GEMINI_API_KEY?.trim() || process.env.API_KEY?.trim() || '';
-  return k.length > 0 ? k : null;
+  const candidates = [
+    process.env.GEMINI_EVAL_API_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GEMINI_API_KEY,
+    process.env.API_KEY,
+  ];
+  for (const raw of candidates) {
+    const k = readConfiguredOptionalKey(raw);
+    if (k) return k;
+  }
+  return null;
 }
+
+function getAllCandidateGeminiKeys(): Array<{ envName: string; key: string }> {
+  const entries: Array<[string, string | undefined]> = [
+    ['GEMINI_EVAL_API_KEY', process.env.GEMINI_EVAL_API_KEY],
+    ['GOOGLE_API_KEY', process.env.GOOGLE_API_KEY],
+    ['GEMINI_API_KEY', process.env.GEMINI_API_KEY],
+    ['API_KEY', process.env.API_KEY],
+  ];
+  const seen = new Set<string>();
+  const out: Array<{ envName: string; key: string }> = [];
+  for (const [envName, raw] of entries) {
+    const k = readConfiguredOptionalKey(raw);
+    if (k && !seen.has(k)) {
+      seen.add(k);
+      out.push({ envName, key: k });
+    }
+  }
+  return out;
+}
+
+let activeServerGeminiKey: string | null = null;
 
 const BILLING_DEPLETED_REGEX =
   /("code"\s*:\s*402|\b402\b|prepayment credits are depleted|credit balance|insufficient_quota|billing#prepay)/i;
@@ -263,8 +293,8 @@ export function getProviderAvailability(): ProviderConfigStatus {
 }
 
 export async function getVerifiedProviderAvailability(): Promise<ProviderConfigStatus> {
-  const serverKey = readGeminiServerKey();
-  if (!serverKey) {
+  const candidates = getAllCandidateGeminiKeys();
+  if (candidates.length === 0) {
     return getProviderAvailability();
   }
 
@@ -275,29 +305,40 @@ export async function getVerifiedProviderAvailability(): Promise<ProviderConfigS
 
   if (!inFlightBillingCheck) {
     inFlightBillingCheck = (async () => {
-      try {
-        const ai = createGeminiClient(serverKey);
-        if (!ai) return;
-        const probePromise = ai.models.generateContent({
-          model: DEFAULT_GEMINI_MODEL,
-          contents: 'OK',
-          config: { maxOutputTokens: 8, temperature: 0 },
-        });
-        const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('probe_timeout')), 4500)
-        );
-        await Promise.race([probePromise, timeoutPromise]);
-        markServerGeminiOk();
-      } catch (err) {
-        if (isBillingDepletedError(err)) {
-          markServerGeminiDepleted();
-        } else {
-          // Non-billing transient error or timeout: avoid falsely marking depleted
-          serverGeminiBillingState.checkedAtMs = Date.now();
+      let sawDepleted = false;
+      for (const candidate of candidates) {
+        try {
+          const ai = createGeminiClient(candidate.key);
+          if (!ai) continue;
+          const probePromise = ai.models.generateContent({
+            model: DEFAULT_GEMINI_MODEL,
+            contents: 'OK',
+            config: { maxOutputTokens: 8, temperature: 0 },
+          });
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('probe_timeout')), 5500)
+          );
+          await Promise.race([probePromise, timeoutPromise]);
+          activeServerGeminiKey = candidate.key;
+          markServerGeminiOk();
+          inFlightBillingCheck = null;
+          return;
+        } catch (err) {
+          if (isBillingDepletedError(err)) {
+            sawDepleted = true;
+          } else {
+            // Non-billing transient error or timeout: keep this candidate usable
+            activeServerGeminiKey = candidate.key;
+            serverGeminiBillingState.checkedAtMs = Date.now();
+            inFlightBillingCheck = null;
+            return;
+          }
         }
-      } finally {
-        inFlightBillingCheck = null;
       }
+      if (sawDepleted) {
+        markServerGeminiDepleted(BILLING_DEPLETED_MESSAGE);
+      }
+      inFlightBillingCheck = null;
     })();
   }
 
@@ -311,7 +352,7 @@ export function getConfiguredModelIds(): string[] {
 }
 
 function createGeminiClient(overrideKey?: string): GoogleGenAI | null {
-  const apiKey = overrideKey || readGeminiServerKey();
+  const apiKey = overrideKey || activeServerGeminiKey || readGeminiServerKey();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -415,7 +456,7 @@ async function sleepMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const MODEL_CALL_TIMEOUT_MS = 30_000;
+const MODEL_CALL_TIMEOUT_MS = 60_000;
 
 function withCallTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -524,9 +565,17 @@ async function callGeminiModel(
     seed: 42,
   };
 
-  // Per Gemini 4 API spec: never pass temperature to Gemini 4 family models
-  if (!isGemini4) {
+  // Per Gemini 4 API spec: never pass temperature to Gemini 4 family models;
+  // use ThinkingLevel.LOW on fast models so multimodal CAD probes finish in a few seconds.
+  if (isGemini4) {
+    if (modelId === 'gemini-4-hydrogen') {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+  } else {
     config.temperature = 0;
+    if (modelId === 'gemini-3.8-flash') {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
   }
 
   return withTransientRetry(async () => {

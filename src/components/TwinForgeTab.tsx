@@ -154,7 +154,7 @@ const DEMO_PRESETS: DemoPreset[] = [
   },
 ];
 
-const INLINE_GEMINI_MODELS = ['gemini-2.5-flash'];
+const INLINE_GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
 const EXTERNAL_REPLAY_MODELS: Array<{
   id: string;
   label: string;
