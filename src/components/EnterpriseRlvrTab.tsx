@@ -241,7 +241,6 @@ export const EnterpriseRlvrTab: React.FC<EnterpriseRlvrTabProps> = ({
   const [copiedYaml, setCopiedYaml] = useState(false);
 
   useEffect(() => {
-    if (evalRecords.length > 0) return;
     let active = true;
     fetch('/data/verified_eval_run.jsonl', { cache: 'no-store' })
       .then((res) => (res.ok ? res.text() : ''))
@@ -249,7 +248,18 @@ export const EnterpriseRlvrTab: React.FC<EnterpriseRlvrTabProps> = ({
         if (!active || !text || !text.trim()) return;
         const { records: loaded } = parseEvalRecordsFromJsonl(text);
         if (loaded.length > 0) {
-          setEvalRecords(loaded);
+          setEvalRecords((prev) => {
+            const merged = [...loaded];
+            const seen = new Set(merged.map((r) => `${r.taskId}:${r.modelId}`));
+            for (const existing of prev) {
+              const key = `${existing.taskId}:${existing.modelId}`;
+              if (!seen.has(key)) {
+                seen.add(key);
+                merged.push(existing);
+              }
+            }
+            return merged;
+          });
         }
       })
       .catch(() => {
@@ -258,7 +268,6 @@ export const EnterpriseRlvrTab: React.FC<EnterpriseRlvrTabProps> = ({
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const availableGateModels = useMemo(

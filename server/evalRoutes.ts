@@ -415,7 +415,28 @@ async function sleepMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const MODEL_CALL_TIMEOUT_MS = 30_000;
+
+function withCallTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${Math.round(MODEL_CALL_TIMEOUT_MS / 1000)}s.`));
+    }, MODEL_CALL_TIMEOUT_MS);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 function isTransientStatusError(err: unknown): boolean {
+  if (isBillingDepletedError(err)) return false;
   const msg = err instanceof Error ? err.message : String(err);
   return /\b(429|503|502|504|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|rate[ _-]?limit)\b/i.test(msg);
 }
@@ -510,11 +531,14 @@ async function callGeminiModel(
 
   return withTransientRetry(async () => {
     try {
-      const response = await ai.models.generateContent({
-        model: modelId,
-        contents: { parts },
-        config,
-      });
+      const response = await withCallTimeout(
+        ai.models.generateContent({
+          model: modelId,
+          contents: { parts },
+          config,
+        }),
+        `Gemini (${modelId})`
+      );
 
       if (!sessionApiKey) {
         markServerGeminiOk();

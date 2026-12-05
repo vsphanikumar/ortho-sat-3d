@@ -188,10 +188,9 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
     };
   }, []);
 
-  // Startup hydration: load public/data/verified_eval_run.jsonl first (filtering out any 402/429 rows),
-  // and never auto-fire live probes on mount.
+  // Startup hydration: always fetch public/data/verified_eval_run.jsonl first (filtering out any
+  // 402/429 rows), merge with any clean localStorage records, and never auto-fire live probes.
   useEffect(() => {
-    if (records.length > 0) return;
     let cancelled = false;
 
     async function loadVerifiedRun() {
@@ -213,7 +212,20 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         const timestampLabel = latestIso
           ? latestIso.replace('T', ' ').slice(0, 19) + ' UTC'
           : 'Verified Archive';
-        setRecords(cleanRows);
+
+        setRecords((prev) => {
+          const cleanPrev = prev.filter((r) => !isInfrastructureErrorRecord(r));
+          const merged = [...cleanRows];
+          const seen = new Set(merged.map((r) => `${r.taskId}:${r.modelId}`));
+          for (const existing of cleanPrev) {
+            const key = `${existing.taskId}:${existing.modelId}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(existing);
+            }
+          }
+          return merged;
+        });
         setShowConfigPanel(false);
         setBundledRunMeta({
           timestampLabel,
@@ -229,7 +241,6 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
