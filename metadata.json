@@ -1,0 +1,8 @@
+{
+  "name": "ORTHO-SAT v2",
+  "description": "Deterministic Visual Task Factory for orthographic 3D realizability, Dual-SAT certification, MUS contradiction extraction, and post-render pixel auditing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
