@@ -427,7 +427,7 @@ export function parseEvalRecordsFromJsonl(jsonlText: string): {
           parsed.taskFamily,
           parsed.solutionRegime
         );
-        records.push({
+        const assembled: EvalRecord = {
           ...(parsed as EvalRecord),
           primaryOutcome,
           twinBOutcome,
@@ -443,7 +443,12 @@ export function parseEvalRecordsFromJsonl(jsonlText: string): {
               FAILURE_ORIGIN_LABELS.includes(parsed.failureOrigin))
               ? parsed.failureOrigin
               : derived.failureOrigin,
-        });
+        };
+        if (isInfrastructureErrorRecord(assembled)) {
+          skippedLines++;
+        } else {
+          records.push(assembled);
+        }
       } else {
         skippedLines++;
       }
@@ -456,12 +461,24 @@ export function parseEvalRecordsFromJsonl(jsonlText: string): {
 }
 
 const INFRASTRUCTURE_ERROR_REGEX =
-  /("code"\s*:\s*402|HTTP\s*402|prepayment credits are depleted|credit balance|insufficient_quota|API_KEY is not configured|SERVER_CREDITS_DEPLETED)/i;
+  /("code"\s*:\s*(?:402|429)|HTTP\s*(?:402|429)|prepayment credits are depleted|credit balance|insufficient_quota|RESOURCE_EXHAUSTED|API_KEY is not configured|SERVER_CREDITS_DEPLETED)/i;
 
 export function isInfrastructureErrorRecord(rec: EvalRecord): boolean {
-  const err = rec.primaryOutcome?.errorMessage;
-  if (!err) return false;
-  return INFRASTRUCTURE_ERROR_REGEX.test(err);
+  const outcomes = [
+    rec.primaryOutcome,
+    rec.twinBOutcome,
+    rec.controlDOutcome,
+    rec.blindOutcome,
+  ];
+  return outcomes.some((o) => {
+    if (!o) return false;
+    const err = o.errorMessage || '';
+    const raw = o.rawOutput || '';
+    return (
+      (err.length > 0 && INFRASTRUCTURE_ERROR_REGEX.test(err)) ||
+      (raw.length > 0 && /"code"\s*:\s*402|prepayment credits are depleted/i.test(raw))
+    );
+  });
 }
 
 export function loadStoredEvalRecords(): EvalRecord[] {

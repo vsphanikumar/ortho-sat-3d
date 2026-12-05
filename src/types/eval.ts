@@ -45,18 +45,23 @@ export interface EvalModelSpec {
 
 export const EVAL_MODEL_CATALOG: EvalModelSpec[] = [
   {
+    id: 'gemini-2.5-flash',
+    label: 'Gemini 2.5 Flash',
+    provider: 'gemini',
+    tierTag: 'Free-Tier Vision',
+    defaultSelected: true,
+  },
+  {
     id: 'gemini-3.8-flash',
     label: 'Gemini 3.8 Flash',
     provider: 'gemini',
     tierTag: 'Balanced Vision',
-    defaultSelected: true,
   },
   {
     id: 'gemini-4-hydrogen',
     label: 'Gemini 4 Hydrogen',
     provider: 'gemini',
     tierTag: 'Gen-4 Fast',
-    defaultSelected: true,
     isGemini4: true,
   },
   {
@@ -70,7 +75,6 @@ export const EVAL_MODEL_CATALOG: EvalModelSpec[] = [
     label: 'Gemini 4 Neon',
     provider: 'gemini',
     tierTag: 'Flagship Gen-4',
-    defaultSelected: true,
     isGemini4: true,
   },
   {

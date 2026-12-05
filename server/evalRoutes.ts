@@ -21,6 +21,9 @@ const MAX_PNG_DATA_URL_CHARS = 6_500_000; // ~5 MB PNG ceiling
 const MAX_SUITE_TASKS = 120;
 const MAX_MODELS_PER_RUN = 10;
 
+export const DEFAULT_GEMINI_MODEL = process.env.GEMINI_EVAL_MODEL || 'gemini-2.5-flash';
+export const DEFAULT_PROBE_MODELS = [DEFAULT_GEMINI_MODEL];
+
 export const SINGLE_PROBE_LIMIT_PER_HOUR = 5;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_TRACKED_IPS = 5000;
@@ -178,10 +181,14 @@ function readGeminiServerKey(): string | null {
 
 const BILLING_DEPLETED_REGEX =
   /("code"\s*:\s*402|\b402\b|prepayment credits are depleted|credit balance|insufficient_quota|billing#prepay)/i;
+const RATE_LIMIT_QUOTA_REGEX =
+  /("code"\s*:\s*429|\b429\b|RESOURCE_EXHAUSTED|rate[ _-]?limit|quota exceeded)/i;
 
 const BILLING_CHECK_TTL_MS = 10 * 60 * 1000;
 const BILLING_DEPLETED_MESSAGE =
-  'Server GEMINI_API_KEY prepayment credits are depleted (HTTP 402). Top up AI Studio billing or supply a funded session BYOK key in Model Lab.';
+  'Server prepayment credits depleted — showing Verified Recorded Run (or supply a BYOK key to run live probes).';
+const RATE_LIMIT_MESSAGE =
+  'Free-tier rate limit reached — try again shortly or use BYOK.';
 
 let serverGeminiBillingState: {
   status: 'UNKNOWN' | 'OK' | 'DEPLETED';
@@ -198,6 +205,33 @@ let inFlightBillingCheck: Promise<void> | null = null;
 function isBillingDepletedError(errOrMessage: unknown): boolean {
   const msg = errOrMessage instanceof Error ? errOrMessage.message : String(errOrMessage ?? '');
   return BILLING_DEPLETED_REGEX.test(msg);
+}
+
+function isRateLimitQuotaError(errOrMessage: unknown): boolean {
+  const msg = errOrMessage instanceof Error ? errOrMessage.message : String(errOrMessage ?? '');
+  return RATE_LIMIT_QUOTA_REGEX.test(msg);
+}
+
+function detectRecordQuotaError(
+  rec: EvalRecord
+): { statusCode: 402 | 429; rawError: string } | null {
+  const outcomes = [
+    rec.primaryOutcome,
+    rec.twinBOutcome,
+    rec.controlDOutcome,
+    rec.blindOutcome,
+  ];
+  for (const outcome of outcomes) {
+    const err = outcome?.errorMessage;
+    if (!err) continue;
+    if (isBillingDepletedError(err)) {
+      return { statusCode: 402, rawError: err.slice(0, 200) };
+    }
+    if (isRateLimitQuotaError(err)) {
+      return { statusCode: 429, rawError: err.slice(0, 200) };
+    }
+  }
+  return null;
 }
 
 function markServerGeminiDepleted(reason?: string): void {
@@ -245,7 +279,7 @@ export async function getVerifiedProviderAvailability(): Promise<ProviderConfigS
         const ai = createGeminiClient(serverKey);
         if (!ai) return;
         const probePromise = ai.models.generateContent({
-          model: 'gemini-3.8-flash',
+          model: DEFAULT_GEMINI_MODEL,
           contents: 'OK',
           config: { maxOutputTokens: 8, temperature: 0 },
         });
@@ -938,6 +972,8 @@ export function createEvalRouter(): express.Router {
     const providers = await getVerifiedProviderAvailability();
     res.json({
       providers,
+      defaultModel: DEFAULT_GEMINI_MODEL,
+      defaultProbeModels: DEFAULT_PROBE_MODELS,
       catalog: EVAL_MODEL_CATALOG,
       quota: getIpQuotaStatus(ip),
     });
@@ -966,11 +1002,17 @@ export function createEvalRouter(): express.Router {
     if (usesServerGemini) {
       const verified = await getVerifiedProviderAvailability();
       if (verified.geminiBillingDepleted) {
-        res.status(402).json({
-          error: BILLING_DEPLETED_MESSAGE,
+        res.status(200).json({
+          ok: false,
+          skipped: true,
+          quotaExhausted: true,
+          statusCode: 402,
           code: 'SERVER_CREDITS_DEPLETED',
+          message: BILLING_DEPLETED_MESSAGE,
+          error: BILLING_DEPLETED_MESSAGE,
           providers: verified,
           quota: getIpQuotaStatus(ip),
+          records: [],
         });
         return;
       }
@@ -983,9 +1025,16 @@ export function createEvalRouter(): express.Router {
       quota = check.quota;
       if (!check.allowed) {
         res.setHeader('Retry-After', '3600');
-        res.status(429).json({
+        res.status(200).json({
+          ok: false,
+          skipped: true,
+          quotaExhausted: true,
+          statusCode: 429,
+          code: 'IP_RATE_LIMITED',
+          message: `Public live probe limit reached (${SINGLE_PROBE_LIMIT_PER_HOUR} probes/hour per IP on the shared server key). Supply a session BYOK key or Admin Passcode to continue immediately.`,
           error: `Public live probe limit reached (${SINGLE_PROBE_LIMIT_PER_HOUR} probes/hour per IP on the shared server key). Supply a session BYOK key or Admin Passcode to continue immediately.`,
           quota,
+          records: [],
         });
         return;
       }
@@ -1008,27 +1057,34 @@ export function createEvalRouter(): express.Router {
           includeBlindControl,
           sessionKeys
         );
-        if (
-          usesServerGemini &&
-          rec.provider === 'gemini' &&
-          rec.primaryOutcome.errorMessage &&
-          isBillingDepletedError(rec.primaryOutcome.errorMessage)
-        ) {
-          markServerGeminiDepleted();
+        const quotaErr = detectRecordQuotaError(rec);
+        if (quotaErr) {
+          if (usesServerGemini && rec.provider === 'gemini' && quotaErr.statusCode === 402) {
+            markServerGeminiDepleted();
+          }
           if (consumedQuota) {
             quota = refundSingleProbeQuota(ip);
           }
-          res.status(402).json({
-            error: BILLING_DEPLETED_MESSAGE,
-            code: 'SERVER_CREDITS_DEPLETED',
+          const msg =
+            quotaErr.statusCode === 402 ? BILLING_DEPLETED_MESSAGE : RATE_LIMIT_MESSAGE;
+          res.status(200).json({
+            ok: false,
+            skipped: true,
+            quotaExhausted: true,
+            statusCode: quotaErr.statusCode,
+            code: quotaErr.statusCode === 402 ? 'SERVER_CREDITS_DEPLETED' : 'RATE_LIMITED',
+            message: msg,
+            error: msg,
+            rawError: quotaErr.rawError,
             providers: getProviderAvailability(),
             quota,
+            records,
           });
           return;
         }
         records.push(rec);
       }
-      res.json({ runId, records, quota });
+      res.json({ ok: true, runId, records, quota });
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Evaluation failed.',
@@ -1069,9 +1125,14 @@ export function createEvalRouter(): express.Router {
     if (usesServerGemini) {
       const verified = await getVerifiedProviderAvailability();
       if (verified.geminiBillingDepleted) {
-        res.status(402).json({
-          error: BILLING_DEPLETED_MESSAGE,
+        res.status(200).json({
+          ok: false,
+          skipped: true,
+          quotaExhausted: true,
+          statusCode: 402,
           code: 'SERVER_CREDITS_DEPLETED',
+          message: BILLING_DEPLETED_MESSAGE,
+          error: BILLING_DEPLETED_MESSAGE,
           providers: verified,
           quota,
         });
@@ -1150,17 +1211,20 @@ export function createEvalRouter(): express.Router {
             sessionKeys
           );
 
-          if (
-            usesServerGemini &&
-            record.provider === 'gemini' &&
-            record.primaryOutcome.errorMessage &&
-            isBillingDepletedError(record.primaryOutcome.errorMessage)
-          ) {
-            markServerGeminiDepleted();
+          const quotaErr = detectRecordQuotaError(record);
+          if (quotaErr) {
+            if (usesServerGemini && record.provider === 'gemini' && quotaErr.statusCode === 402) {
+              markServerGeminiDepleted();
+            }
             billingHalted = true;
             writeEvent('error', {
-              code: 'SERVER_CREDITS_DEPLETED',
-              message: BILLING_DEPLETED_MESSAGE,
+              skipped: true,
+              quotaExhausted: true,
+              statusCode: quotaErr.statusCode,
+              code: quotaErr.statusCode === 402 ? 'SERVER_CREDITS_DEPLETED' : 'RATE_LIMITED',
+              message:
+                quotaErr.statusCode === 402 ? BILLING_DEPLETED_MESSAGE : RATE_LIMIT_MESSAGE,
+              rawError: quotaErr.rawError,
             });
             break;
           }

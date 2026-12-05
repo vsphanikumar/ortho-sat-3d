@@ -154,7 +154,7 @@ const DEMO_PRESETS: DemoPreset[] = [
   },
 ];
 
-const INLINE_GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
+const INLINE_GEMINI_MODELS = ['gemini-2.5-flash'];
 const EXTERNAL_REPLAY_MODELS: Array<{
   id: string;
   label: string;
@@ -1074,6 +1074,13 @@ export const TwinForgeTab: React.FC<TwinForgeTabProps> = ({
       const data = await res.json().catch(() => ({}));
       if (data.providers) {
         setProviderStatus(data.providers as ProviderConfigStatus);
+      }
+      if (data.quotaExhausted || data.skipped) {
+        setLiveProbeError(
+          data.message ||
+            'Live server probe quota paused — showing cached results. Open Model Lab to supply a BYOK key.'
+        );
+        return;
       }
       if (!res.ok) {
         throw new Error(data.error || `Evaluation server returned HTTP ${res.status}`);

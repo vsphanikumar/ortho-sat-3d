@@ -19,7 +19,8 @@ import type { EvalRecord, EvalSuiteSize } from '../src/types/eval.ts';
 function parseArgs(argv: string[]) {
   let suite: EvalSuiteSize = 'PILOT_16';
   let seed = 42;
-  let models = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
+  const defaultModel = process.env.GEMINI_EVAL_MODEL?.trim() || 'gemini-2.5-flash';
+  let models = [defaultModel];
   let outPath = 'public/data/verified_eval_run.jsonl';
   let serverUrl = 'http://127.0.0.1:3000';
 
@@ -49,11 +50,7 @@ async function main() {
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
-
-  if (!geminiKey && !openaiKey && !anthropicKey) {
-    console.error('Set at least one funded provider key (e.g. GEMINI_API_KEY=...) before running.');
-    process.exit(1);
-  }
+  const adminPasscode = process.env.ADMIN_EVAL_PASSCODE?.trim();
 
   registerNodeSvgRasterizer();
   console.log(`Compiling ${suite} suite (seed=${seed}) across models: ${models.join(', ')}...`);
@@ -71,24 +68,36 @@ async function main() {
         task,
         modelIds: models,
         includeBlindControl: true,
-        sessionKeys: {
-          ...(geminiKey ? { gemini: geminiKey } : {}),
-          ...(openaiKey ? { openai: openaiKey } : {}),
-          ...(anthropicKey ? { anthropic: anthropicKey } : {}),
-        },
+        ...(adminPasscode ? { adminPasscode } : {}),
+        ...(geminiKey || openaiKey || anthropicKey
+          ? {
+              sessionKeys: {
+                ...(geminiKey ? { gemini: geminiKey } : {}),
+                ...(openaiKey ? { openai: openaiKey } : {}),
+                ...(anthropicKey ? { anthropic: anthropicKey } : {}),
+              },
+            }
+          : {}),
       }),
     });
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} on ${task.taskId}: ${data.error || JSON.stringify(data)}`);
+    if (!res.ok || data.quotaExhausted || data.skipped) {
+      throw new Error(
+        `Evaluation halted on ${task.taskId} (HTTP ${data.statusCode ?? res.status}): ${data.message || data.error || JSON.stringify(data)}`
+      );
     }
     records.push(...((data.records ?? []) as EvalRecord[]));
     console.log(`  [${i + 1}/${tasks.length}] ${task.taskId} (${task.taskFamily}) completed`);
   }
 
+  const serialized = `${serializeEvalRecordsToJsonl(records)}\n`;
+  if (serialized.includes('"code":402') || serialized.includes('prepayment credits are depleted')) {
+    throw new Error('Refusing to write verified_eval_run.jsonl containing HTTP 402 rows.');
+  }
+
   const resolved = path.resolve(process.cwd(), outPath);
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  fs.writeFileSync(resolved, `${serializeEvalRecordsToJsonl(records)}\n`, 'utf8');
+  fs.writeFileSync(resolved, serialized, 'utf8');
   console.log(`Wrote ${records.length} verified empirical records to ${resolved}`);
 }
 

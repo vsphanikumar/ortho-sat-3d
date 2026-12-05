@@ -136,9 +136,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
   const [adminPasscode, setAdminPasscode] = useState('');
 
   const [selectedModels, setSelectedModels] = useState<string[]>([
-    'gemini-3.8-flash',
-    'gemini-4-hydrogen',
-    'gemini-4-neon',
+    'gemini-2.5-flash',
   ]);
   const [customAnthropicModel, setCustomAnthropicModel] = useState('');
   const [suiteSize, setSuiteSize] = useState<EvalSuiteSize>('SINGLE_PROBE');
@@ -162,6 +160,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
     activeModelId: string;
     activeTaskId: string;
   } | null>(null);
+  const [probeBanner, setProbeBanner] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -189,18 +188,24 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
     };
   }, []);
 
-  // Cloud Run cold-start support: auto-load static verified_eval_run.jsonl if non-empty
+  // Startup hydration: load public/data/verified_eval_run.jsonl first (filtering out any 402/429 rows),
+  // and never auto-fire live probes on mount.
   useEffect(() => {
     if (records.length > 0) return;
-    let active = true;
-    fetch('/data/verified_eval_run.jsonl', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.text() : ''))
-      .then((text) => {
-        if (!active || !text || !text.trim()) return;
+    let cancelled = false;
+
+    async function loadVerifiedRun() {
+      try {
+        const res = await fetch('/data/verified_eval_run.jsonl', { cache: 'no-store' });
+        if (!res.ok) return;
+        const text = await res.text();
+        if (!text || !text.trim()) return;
         const { records: loaded } = parseEvalRecordsFromJsonl(text);
-        if (loaded.length === 0) return;
-        const checkpoints = Array.from(new Set(loaded.map((r) => r.modelId)));
-        const latestIso = loaded
+        const cleanRows = loaded.filter((r) => !isInfrastructureErrorRecord(r));
+        if (cancelled || cleanRows.length === 0) return;
+
+        const checkpoints = Array.from(new Set(cleanRows.map((r) => r.modelId)));
+        const latestIso = cleanRows
           .map((r) => r.evaluatedAtIso)
           .filter(Boolean)
           .sort()
@@ -208,19 +213,21 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         const timestampLabel = latestIso
           ? latestIso.replace('T', ' ').slice(0, 19) + ' UTC'
           : 'Verified Archive';
-        setRecords(loaded);
+        setRecords(cleanRows);
         setShowConfigPanel(false);
         setBundledRunMeta({
           timestampLabel,
           checkpoints,
-          recordCount: loaded.length,
+          recordCount: cleanRows.length,
         });
-      })
-      .catch(() => {
+      } catch {
         // Optional static artifact absent or empty — keep strict zero-fake-data empty state
-      });
+      }
+    }
+
+    void loadVerifiedRun();
     return () => {
-      active = false;
+      cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -323,8 +330,8 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
     }
 
     setErrorMessage(null);
+    setProbeBanner(null);
     setStatusMessage(null);
-    setBundledRunMeta(null);
     setIsRunning(true);
     setStreamProgress(null);
 
@@ -372,6 +379,31 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         const payload = await response.json().catch(() => ({}));
         if (payload.quota) setQuota(payload.quota);
         if (payload.providers) setProviders(payload.providers);
+
+        if (payload.quotaExhausted || payload.skipped) {
+          setProbeBanner(
+            payload.message ||
+              'Live server probe quota paused — displaying Verified Recorded Run. Enter a Gemini/OpenAI/Anthropic key above for live probes.'
+          );
+          // Preserve existing Verified Recorded Run metrics; only merge any valid completed rows
+          const partialValid = ((payload.records ?? []) as EvalRecord[]).filter(
+            (r) => !isInfrastructureErrorRecord(r)
+          );
+          if (partialValid.length > 0) {
+            setRecords((prev) => {
+              let next = [...prev];
+              for (const incoming of partialValid) {
+                next = next.filter(
+                  (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
+                );
+                next.push(incoming);
+              }
+              return next;
+            });
+          }
+          return;
+        }
+
         if (!response.ok) {
           if (response.status === 402 || response.status === 429 || response.status === 403) {
             setShowConfigPanel(true);
@@ -385,6 +417,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
           (r) => !isInfrastructureErrorRecord(r)
         );
         if (newRecords.length > 0) {
+          setBundledRunMeta(null);
           setRecords((prev) => {
             let next = [...prev];
             for (const incoming of newRecords) {
@@ -416,6 +449,30 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
         }),
         signal: controller.signal,
       });
+
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const jsonPayload = await response.json().catch(() => ({}));
+        if (jsonPayload.quota) setQuota(jsonPayload.quota);
+        if (jsonPayload.providers) setProviders(jsonPayload.providers);
+        if (jsonPayload.quotaExhausted || jsonPayload.skipped) {
+          setProbeBanner(
+            jsonPayload.message ||
+              'Live server probe quota paused — displaying Verified Recorded Run. Enter a Gemini/OpenAI/Anthropic key above for live probes.'
+          );
+          return;
+        }
+        if (!response.ok) {
+          if (response.status === 402 || response.status === 403 || response.status === 429) {
+            setShowConfigPanel(true);
+            setShowAccessDrawer(true);
+          }
+          throw new Error(
+            jsonPayload.error || `Evaluation server returned HTTP ${response.status}`
+          );
+        }
+        return;
+      }
 
       if (!response.ok || !response.body) {
         const text = await response.text();
@@ -477,8 +534,8 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                     `Gemini API rejected the key (${incoming.modelId}). Check Settings > Secrets.`
                   );
                 } else if (/RESOURCE_EXHAUSTED|429/i.test(firstErr)) {
-                  setErrorMessage(
-                    `Quota / rate limit reached for ${incoming.modelId}. Try gemini-3.8-flash or gemini-3.5-flash-lite.`
+                  setProbeBanner(
+                    `Free-tier rate limit reached for ${incoming.modelId} — try gemini-2.5-flash or use BYOK.`
                   );
                 } else {
                   setErrorMessage(
@@ -487,6 +544,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                 }
               }
               if (!isInfrastructureErrorRecord(incoming)) {
+                setBundledRunMeta(null);
                 setRecords((prev) => {
                   const filtered = prev.filter(
                     (r) => !(r.taskId === incoming.taskId && r.modelId === incoming.modelId)
@@ -502,10 +560,15 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                   geminiBillingDepleted: true,
                   geminiStatusMessage: payload.message ?? prev.geminiStatusMessage,
                 }));
-                setShowConfigPanel(true);
-                setShowAccessDrawer(true);
               }
-              setErrorMessage(payload.message ?? 'Upstream evaluation stream error.');
+              if (payload.quotaExhausted || payload.skipped) {
+                setProbeBanner(
+                  payload.message ||
+                    'Live server probe quota paused — displaying Verified Recorded Run. Enter a Gemini/OpenAI/Anthropic key above for live probes.'
+                );
+              } else {
+                setErrorMessage(payload.message ?? 'Upstream evaluation stream error.');
+              }
             } else if (eventType === 'done') {
               if (payload.quota) setQuota(payload.quota);
               setShowConfigPanel(false);
@@ -752,6 +815,34 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
                 }%`,
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {probeBanner && (
+        <div className="bg-[#F59E0B]/10 border border-[#F59E0B]/40 rounded-md px-4 py-2.5 text-xs font-mono text-[#FDE68A] flex flex-wrap items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-[#F59E0B]" />
+            <span>{probeBanner}</span>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowConfigPanel(true);
+                setShowAccessDrawer(true);
+              }}
+              className="px-2.5 py-1 rounded bg-[#F59E0B]/15 hover:bg-[#F59E0B]/25 border border-[#F59E0B]/40 text-[#FDE68A] text-[11px] font-semibold cursor-pointer"
+            >
+              Enter BYOK Key
+            </button>
+            <button
+              type="button"
+              onClick={() => setProbeBanner(null)}
+              className="text-slate-400 hover:text-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}
@@ -1038,7 +1129,7 @@ export const FrontierModelLabTab: React.FC<FrontierModelLabTabProps> = ({
               <tbody className="divide-y divide-[#1E293B]">
                 {(selectedModels.length > 0
                   ? selectedModels
-                  : ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-neon']
+                  : ['gemini-2.5-flash']
                 ).map((modelId) => (
                   <tr key={modelId} className="text-slate-400">
                     <td className="px-4 py-3 font-semibold text-slate-200">{modelId}</td>
