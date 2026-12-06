@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+    <rect x="0" y="0" width="1200" height="900" fill="#FFFFFF" />
+<rect x="22" y="22" width="1156" height="856" fill="none" stroke="#94A3B8" stroke-width="2" />
+<rect x="30" y="30" width="1140" height="840" fill="none" stroke="#94A3B8" stroke-width="1" />
+<text x="125.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">A</text>
+<text x="125.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">A</text>
+<text x="315.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">B</text>
+<text x="315.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">B</text>
+<line x1="220" y1="22" x2="220" y2="30" stroke="#94A3B8" stroke-width="1" />
+<line x1="220" y1="870" x2="220" y2="878" stroke="#94A3B8" stroke-width="1" />
+<text x="505.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">C</text>
+<text x="505.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">C</text>
+<line x1="410" y1="22" x2="410" y2="30" stroke="#94A3B8" stroke-width="1" />
+<line x1="410" y1="870" x2="410" y2="878" stroke="#94A3B8" stroke-width="1" />
+<text x="695.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">D</text>
+<text x="695.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">D</text>
+<line x1="600" y1="22" x2="600" y2="30" stroke="#94A3B8" stroke-width="1" />
+<line x1="600" y1="870" x2="600" y2="878" stroke="#94A3B8" stroke-width="1" />
+<text x="885.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">E</text>
+<text x="885.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">E</text>
+<line x1="790" y1="22" x2="790" y2="30" stroke="#94A3B8" stroke-width="1" />
+<line x1="790" y1="870" x2="790" y2="878" stroke="#94A3B8" stroke-width="1" />
+<text x="1075.0" y="15" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">F</text>
+<text x="1075.0" y="892" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">F</text>
+<line x1="980" y1="22" x2="980" y2="30" stroke="#94A3B8" stroke-width="1" />
+<line x1="980" y1="870" x2="980" y2="878" stroke="#94A3B8" stroke-width="1" />
+<text x="11" y="138.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">1</text>
+<text x="1189" y="138.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">1</text>
+<text x="11" y="348.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">2</text>
+<text x="1189" y="348.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">2</text>
+<line x1="22" y1="240" x2="30" y2="240" stroke="#94A3B8" stroke-width="1" />
+<line x1="1170" y1="240" x2="1178" y2="240" stroke="#94A3B8" stroke-width="1" />
+<text x="11" y="558.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">3</text>
+<text x="1189" y="558.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">3</text>
+<line x1="22" y1="450" x2="30" y2="450" stroke="#94A3B8" stroke-width="1" />
+<line x1="1170" y1="450" x2="1178" y2="450" stroke="#94A3B8" stroke-width="1" />
+<text x="11" y="768.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">4</text>
+<text x="1189" y="768.0" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">4</text>
+<line x1="22" y1="660" x2="30" y2="660" stroke="#94A3B8" stroke-width="1" />
+<line x1="1170" y1="660" x2="1178" y2="660" stroke="#94A3B8" stroke-width="1" />
+
+      <g stroke="#94A3B8" fill="none" stroke-width="1.4">
+        <circle cx="1126" cy="76" r="18" />
+        <polygon points="1126,61 1120,83 1126,78 1132,83" fill="#0F172A" stroke="none" />
+        <text x="1126" y="54" text-anchor="middle" fill="#475569" stroke="none" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600">N</text>
+      </g>
+    
+    <g id="projection-guides"><line x1="240" y1="366" x2="240" y2="454" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 6" />
+<line x1="480" y1="366" x2="480" y2="454" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 6" />
+<line x1="496" y1="110" x2="624" y2="110" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 6" />
+<line x1="496" y1="350" x2="624" y2="350" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 6" />
+<line x1="636" y1="466" x2="884" y2="714" stroke="#CBD5E1" stroke-width="1.1" stroke-dasharray="6 4 2 4" />
+<line x1="496" y1="470" x2="640" y2="470" stroke="#CBD5E1" stroke-width="0.9" stroke-dasharray="3 6" />
+<line x1="640" y1="366" x2="640" y2="470" stroke="#CBD5E1" stroke-width="0.9" stroke-dasharray="3 6" />
+<line x1="496" y1="710" x2="880" y2="710" stroke="#CBD5E1" stroke-width="0.9" stroke-dasharray="3 6" />
+<line x1="880" y1="366" x2="880" y2="710" stroke="#CBD5E1" stroke-width="0.9" stroke-dasharray="3 6" />
+<text x="770" y="582" fill="#CBD5E1" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" transform="rotate(45 770 582)">45° MITER</text></g>
+    <g class="view-edges"><line x1="400" y1="190" x2="480" y2="190" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="240" y1="270" x2="320" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="270" x2="400" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="270" x2="480" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="190" x2="320" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="190" x2="400" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="270" x2="320" y2="350" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="270" x2="400" y2="350" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="240" y1="110" x2="320" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="110" x2="400" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="110" x2="480" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="190" x2="320" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="190" x2="400" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="350" x2="320" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="350" x2="400" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="350" x2="480" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="110" x2="240" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="110" x2="400" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="110" x2="480" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="190" x2="240" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="190" x2="480" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="270" x2="240" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="270" x2="480" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /></g>
+<g class="view-edges"><line x1="240" y1="550" x2="320" y2="550" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="550" x2="400" y2="550" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="550" x2="480" y2="550" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="630" x2="480" y2="630" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="470" x2="320" y2="550" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="470" x2="400" y2="550" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="320" y1="550" x2="320" y2="630" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="400" y1="550" x2="400" y2="630" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="240" y1="470" x2="320" y2="470" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="470" x2="400" y2="470" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="470" x2="480" y2="470" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="630" x2="320" y2="630" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="630" x2="400" y2="630" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="710" x2="320" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="320" y1="710" x2="400" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="710" x2="480" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="470" x2="240" y2="550" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="470" x2="480" y2="550" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="550" x2="240" y2="630" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="550" x2="480" y2="630" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="240" y1="630" x2="240" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="400" y1="630" x2="400" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="480" y1="630" x2="480" y2="710" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /></g>
+<g class="view-edges"><line x1="640" y1="190" x2="720" y2="190" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="640" y1="270" x2="720" y2="270" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="720" y1="270" x2="720" y2="350" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="800" y1="270" x2="800" y2="350" stroke="#0F172A" stroke-width="3" stroke-dasharray="12 8" stroke-linecap="butt" /><line x1="640" y1="110" x2="720" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="720" y1="110" x2="800" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="800" y1="110" x2="880" y2="110" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="720" y1="190" x2="800" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="800" y1="190" x2="880" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="720" y1="270" x2="800" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="640" y1="350" x2="720" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="720" y1="350" x2="800" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="800" y1="350" x2="880" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="640" y1="110" x2="640" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="800" y1="110" x2="800" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="880" y1="110" x2="880" y2="190" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="640" y1="190" x2="640" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="720" y1="190" x2="720" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="800" y1="190" x2="800" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="880" y1="190" x2="880" y2="270" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="640" y1="270" x2="640" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /><line x1="880" y1="270" x2="880" y2="350" stroke="#0F172A" stroke-width="4" stroke-linecap="square" /></g>
+    <text x="280.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X0</text>
+<text x="360.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X1</text>
+<text x="440.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X2</text>
+<text x="224" y="153.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z2</text>
+<text x="224" y="233.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z1</text>
+<text x="224" y="313.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z0</text>
+<text x="360" y="380" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.2">SOUTH ELEVATION</text>
+<line x1="216" y1="364" x2="504" y2="364" stroke="#CBD5E1" stroke-width="1.2" />
+<circle cx="216" cy="364" r="4.5" fill="none" stroke="#475569" stroke-width="1.1" />
+<text x="204" y="368" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9">EL 0.00</text>
+<text x="280.0" y="454" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X0</text>
+<text x="360.0" y="454" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X1</text>
+<text x="440.0" y="454" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">X2</text>
+<text x="224" y="513.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y2</text>
+<text x="224" y="593.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y1</text>
+<text x="224" y="673.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y0</text>
+<text x="360" y="740" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.2">ROOF / FLOOR PLAN</text>
+<text x="680.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y0</text>
+<text x="760.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y1</text>
+<text x="840.0" y="94" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Y2</text>
+<text x="624" y="153.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z2</text>
+<text x="624" y="233.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z1</text>
+<text x="624" y="313.0" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9" font-weight="600">Z0</text>
+<text x="760" y="380" text-anchor="middle" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1.2">WEST ELEVATION</text>
+<line x1="616" y1="364" x2="904" y2="364" stroke="#CBD5E1" stroke-width="1.2" />
+<circle cx="616" cy="364" r="4.5" fill="none" stroke="#475569" stroke-width="1.1" />
+<text x="604" y="368" text-anchor="end" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="9">EL 0.00</text>
+    
+    <g id="title-block">
+      <rect x="760" y="758" width="402" height="104" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" />
+      <line x1="760" y1="792" x2="1162" y2="792" stroke="#94A3B8" stroke-width="1" />
+      <line x1="760" y1="826" x2="1162" y2="826" stroke="#94A3B8" stroke-width="1" />
+      <line x1="1026" y1="792" x2="1026" y2="862" stroke="#94A3B8" stroke-width="1" />
+      <text x="772" y="780" fill="#0F172A" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="0.8">ARCHITECTURAL PLAN &amp; ELEVATION</text>
+      <text x="772" y="813" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="600">ISO 128 · FIRST-ANGLE</text>
+      <text x="772" y="847" fill="#475569" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11">GRID 3x3x3 · 3-VIEW REGIME ANALYSIS</text>
+      
+    <g stroke="#0F172A" fill="none" stroke-width="1.5">
+      <line x1="1046" y1="827" x2="1142" y2="827" stroke-dasharray="6 3 2 3" stroke-width="1" opacity="0.7" />
+      <line x1="1072" y1="807" x2="1072" y2="847" stroke-dasharray="6 3 2 3" stroke-width="1" opacity="0.7" />
+      <polygon points="1104,819 1128,812 1128,842 1104,835" />
+      <circle cx="1072" cy="827" r="15" />
+      <circle cx="1072" cy="827" r="8" />
+    </g>
+  
+    </g>
+  
+  </svg>

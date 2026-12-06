@@ -67,6 +67,10 @@ npm run rebuild-all -- --seed 42
 #     Re-running with --seed 42 always yields MANIFEST SHA-256: 2ccc0f378743a14071c9b52d3c5cc7f41fb0db3ac6a6f98907f2d743a7fa63bd
 npx tsx scripts/rebuild.ts --seed 42 --count 2 --out dist-seed42
 
+# 3c. Export the committed 45-task Three-Regime Benchmark v1 (15 UNIQUE / 15 AMBIGUOUS / 15 UNSAT across Tiers 1–3)
+#     Writes 45 audited 1200x900 PNGs, 45 vector SVGs, manifest.jsonl, and README.md into outputs/benchmark_v1/
+npm run export-benchmark-v1 -- --seed 42 --out outputs/benchmark_v1
+
 # 4. (Optional) Export into the official Hack2skill / Innodata schema adapter template
 npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
 
@@ -74,12 +78,19 @@ npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
 npm run dev
 ```
 
+### Pre-Generated Certified Dataset (`outputs/benchmark_v1/`)
+Reviewers can inspect the committed 45-task Three-Regime benchmark directly in this repository without running any build step:
+- **Dataset Overview & Schema:** [`outputs/benchmark_v1/README.md`](outputs/benchmark_v1/README.md) (15 `UNIQUE` · 15 `AMBIGUOUS` · 15 `UNSAT`, evenly split 5 per tier across Tiers 1–3, ASME/ISO & Mechanical/Architectural)
+- **45-Task Manifest & Formal Proofs:** [`outputs/benchmark_v1/manifest.jsonl`](outputs/benchmark_v1/manifest.jsonl)
+- **Audited `1200×900` CAD Blueprints (45 PNGs):** [`outputs/benchmark_v1/images/`](outputs/benchmark_v1/images/)
+- **Exact Vector CAD Sheets (45 SVGs):** [`outputs/benchmark_v1/svgs/`](outputs/benchmark_v1/svgs/)
+
 ### Key Implementation Paths
 - **Formal Dual-SAT & MUS Solver**: `src/engine/dualSatSolver.ts`
 - **Independent Forward Projector Oracle**: `src/engine/forwardProjector.ts`
 - **Deterministic CAD Vector Renderer & Post-Render Pixel Audit**: `src/engine/renderer.ts`, `src/engine/pixelAudit.ts`
 - **Evaluation Prompt Templates & Strict JSON Schemas**: `src/engine/evalBatchCompiler.ts`, `src/engine/batchFactory.ts`, `server/evalRoutes.ts` (`buildStrictJsonPrompt`)
-- **Headless Seeded Rebuild CLI**: `scripts/rebuild.ts` (`--seed`, `--count`, `--out`)
+- **Headless Seeded Rebuild & Benchmark v1 Export CLIs**: `scripts/rebuild.ts` (`--seed`, `--count`, `--out`), `scripts/exportBenchmarkV1.ts` (`--seed`, `--out`)
 
 ### Environment Variables (`.env.example`)
 All API secrets stay strictly server-side (`process.env`):

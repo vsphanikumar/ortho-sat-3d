@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "rebuild-all": "tsx scripts/rebuild.ts"
+    "rebuild-all": "tsx scripts/rebuild.ts",
+    "export-benchmark-v1": "tsx scripts/exportBenchmarkV1.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
