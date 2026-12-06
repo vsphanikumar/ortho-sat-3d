@@ -31,6 +31,19 @@ Given a discrete machinable 3D solid $V \in \{0,1\}^{N \times N \times N}$ ($N \
 
 ---
 
+## 2b. Meaningful Variation Controls (Structural Difficulty & Regime Knobs)
+
+Rather than superficial visual jitter (random color swaps or arbitrary rotations), ORTHO-SAT v2 varies tasks along **four formal structural axes** exposed in both the CLI (`scripts/rebuild.ts`) and **Paradox Studio → CAD Parameters**:
+
+| Structural Knob | Parameter / Control | How It Varies Task Geometry & Difficulty |
+| :--- | :--- | :--- |
+| **1. Grid Dimensions & Projection Standard** | `tier ∈ {1, 2, 3}` (`N ∈ {3, 4, 5}`), `standard ∈ {ASME, ISO}`, `style ∈ {MECH, ARCH}` | Scales the discrete voxel lattice from `3×3×3` (27 cells, Tier 1) to `5×5×5` (125 cells, Tier 3), flips Third-Angle vs. First-Angle view layouts, and switches mechanical vs. architectural drafting conventions. |
+| **2. Voxel Density & Occlusion Depth** | Visual-hull occupancy ratio & Rung `0 → 3` hidden-step count (`DASHED` interior edges) | Controls solid-to-void fill density and internal cavity/step complexity—progressing from unoccluded outer silhouettes (**Rung 1–2**) to deeply occluded interior steps requiring multi-view dashed-line parity reasoning (**Rung 3**). |
+| **3. Ambiguity Multiplicity (`SAT ≥ 2`)** | Regime `AMBIGUOUS` (`countGlobalSatSolutions >= 2`) | Synthesizes distinct 6-connected witness solids $W_1 \neq W_2$ that project to **byte-identical** 2D views ($\Pi(W_1) = \Pi(W_2)$), forcing models to detect genuine under-constrained 3D multiplicity rather than guessing a single arbitrary solid. |
+| **4. Cross-View Contradiction Injection (`Ω_Δ`)** | Counterfactual Twin mutation (`Twin A` → `Twin B`) + `Local-SAT 3/3` gate | Applies a minimal localized edge edit $\Omega_\Delta$ (e.g., flipping a single `SOLID` / `DASHED` / `BLANK` edge) that keeps every individual 2D view valid (**`Local-SAT = 3/3`**) while injecting a global 3D ray-intersection clash (**`Global-UNSAT`**, certified by `extractMUS`). |
+
+---
+
 ## 3. Clean-Environment Commands
 
 Requires Node.js 20+.
