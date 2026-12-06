@@ -456,7 +456,7 @@ async function sleepMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const MODEL_CALL_TIMEOUT_MS = 60_000;
+const MODEL_CALL_TIMEOUT_MS = 90_000;
 
 function withCallTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -1334,6 +1334,248 @@ export function createEvalRouter(): express.Router {
       if (!res.writableEnded) {
         res.end();
       }
+    }
+  });
+
+  // Loopback-only (or admin/BYOK-authenticated) structured benchmark runner route
+  // used by scripts/evalBenchmarkV1.ts to evaluate outputs/benchmark_v1/manifest.jsonl
+  // with exact temperature=0 and verdict+rationale JSON schema.
+  router.post('/benchmark-call', async (req: Request, res: Response) => {
+    const body = req.body as {
+      modelId?: unknown;
+      prompt?: unknown;
+      pngBase64?: unknown;
+      sessionKeys?: unknown;
+      adminPasscode?: unknown;
+    };
+
+    const modelId =
+      typeof body.modelId === 'string' && MODEL_ID_REGEX.test(body.modelId.trim())
+        ? body.modelId.trim()
+        : null;
+    if (!modelId) {
+      res.status(400).json({ ok: false, errorMessage: 'Invalid modelId.' });
+      return;
+    }
+
+    const prompt =
+      typeof body.prompt === 'string' && body.prompt.trim().length > 0 && body.prompt.length <= 4000
+        ? body.prompt.trim()
+        : null;
+    if (!prompt) {
+      res.status(400).json({ ok: false, errorMessage: 'Invalid prompt.' });
+      return;
+    }
+
+    const remoteAddr = req.socket?.remoteAddress || '';
+    const isLoopbackIp =
+      remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+    const hasProxyHeaders = Boolean(
+      req.headers['x-forwarded-for'] ||
+        req.headers['x-forwarded-host'] ||
+        req.headers['forwarded']
+    );
+    const isDirectLoopback = isLoopbackIp && !hasProxyHeaders;
+
+    const sessionKeys = normalizeSessionKeys(body.sessionKeys);
+    const isAdmin = verifyAdminPasscode(req, body.adminPasscode);
+    const hasByok = hasFullByokForModels([modelId], sessionKeys);
+    if (!isDirectLoopback && !isAdmin && !hasByok) {
+      res.status(403).json({
+        ok: false,
+        errorMessage: 'Benchmark endpoint is restricted to local CLI, Admin Passcode, or BYOK.',
+      });
+      return;
+    }
+
+    let pngBase64: string | null = null;
+    if (typeof body.pngBase64 === 'string' && body.pngBase64.trim().length > 0) {
+      const cleaned = body.pngBase64.trim().replace(/^data:image\/png;base64,/i, '');
+      if (cleaned.length > MAX_PNG_DATA_URL_CHARS || !/^[A-Za-z0-9+/=]+$/.test(cleaned)) {
+        res.status(400).json({ ok: false, errorMessage: 'Invalid pngBase64 payload.' });
+        return;
+      }
+      pngBase64 = cleaned;
+    }
+
+    const provider = inferProvider(modelId);
+    const isGemini4 =
+      GEMINI_4_MODELS.has(modelId) || modelId.toLowerCase().startsWith('gemini-4');
+    const isOpenAiReasoning = provider === 'openai' && /^o[134]/i.test(modelId);
+    const temperatureLogged: number | string =
+      isGemini4 || isOpenAiReasoning ? 'default_omitted_per_api_spec' : 0;
+    const thinkingLevelLogged: string | null =
+      isGemini4 || modelId === 'gemini-3.8-flash' ? 'LOW' : null;
+
+    const systemInstruction =
+      'You are an engineering orthographic drawing verifier. ' +
+      'Inspect the three orthographic views carefully and respond ONLY with a valid JSON object matching the exact schema ' +
+      '{"verdict": "UNIQUE" | "AMBIGUOUS" | "IMPOSSIBLE", "rationale": "<one concise sentence explaining your geometric reasoning>"}. ' +
+      'Do not include markdown code fences or extra keys.';
+    const userPrompt =
+      `${prompt}\n\nRespond strictly as JSON: ` +
+      '{"verdict": "UNIQUE" | "AMBIGUOUS" | "IMPOSSIBLE", "rationale": "<one concise sentence>"}.';
+
+    const started = Date.now();
+    try {
+      let reply: RawProviderReply;
+      if (provider === 'gemini') {
+        const ai = createGeminiClient(sessionKeys.gemini);
+        if (!ai) {
+          res.status(503).json({ ok: false, errorMessage: 'Gemini API key is not configured.' });
+          return;
+        }
+        const parts: Array<
+          { inlineData: { mimeType: string; data: string } } | { text: string }
+        > = [];
+        if (pngBase64) {
+          parts.push({ inlineData: { mimeType: 'image/png', data: pngBase64 } });
+        }
+        parts.push({ text: userPrompt });
+
+        const config: Record<string, unknown> = {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              verdict: {
+                type: Type.STRING,
+                enum: ['UNIQUE', 'AMBIGUOUS', 'IMPOSSIBLE'],
+              },
+              rationale: {
+                type: Type.STRING,
+              },
+            },
+            required: ['verdict', 'rationale'],
+          },
+          maxOutputTokens: 8192,
+          seed: 42,
+        };
+
+        if (isGemini4) {
+          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        } else {
+          config.temperature = 0;
+          if (modelId === 'gemini-3.8-flash') {
+            config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
+        }
+
+        const response = await withCallTimeout(
+          ai.models.generateContent({
+            model: modelId,
+            contents: { parts },
+            config,
+          }),
+          `Gemini (${modelId})`
+        );
+
+        if (!sessionKeys.gemini) {
+          markServerGeminiOk();
+        }
+        const rawOutput = (response.text ?? '').trim();
+        const usage = response.usageMetadata as
+          | {
+              promptTokenCount?: number;
+              candidatesTokenCount?: number;
+              thoughtsTokenCount?: number;
+              totalTokenCount?: number;
+            }
+          | undefined;
+
+        reply = {
+          rawOutput,
+          promptTokens: usage?.promptTokenCount ?? 0,
+          outputTokens: usage?.candidatesTokenCount ?? 0,
+          thinkingTokens: usage?.thoughtsTokenCount ?? 0,
+          totalTokens: usage?.totalTokenCount ?? 0,
+        };
+      } else if (provider === 'openai') {
+        reply = await callOpenAiModel(
+          modelId,
+          systemInstruction,
+          userPrompt,
+          pngBase64,
+          sessionKeys.openai
+        );
+      } else {
+        reply = await callAnthropicModel(
+          modelId,
+          systemInstruction,
+          userPrompt,
+          pngBase64,
+          sessionKeys.anthropic
+        );
+      }
+
+      const latencyMs = Date.now() - started;
+      let verdict: string | null = null;
+      let rationale: string | null = null;
+      let parseError = false;
+      try {
+        const cleaned = reply.rawOutput
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
+        const jsonStr =
+          firstBrace >= 0 && lastBrace > firstBrace
+            ? cleaned.slice(firstBrace, lastBrace + 1)
+            : cleaned;
+        const parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+        const rawVerdict =
+          typeof parsed.verdict === 'string' ? parsed.verdict.trim().toUpperCase() : '';
+        if (rawVerdict === 'UNIQUE' || rawVerdict === 'AMBIGUOUS' || rawVerdict === 'IMPOSSIBLE') {
+          verdict = rawVerdict;
+        } else if (rawVerdict === 'UNSAT') {
+          verdict = 'IMPOSSIBLE';
+        } else {
+          parseError = true;
+        }
+        rationale = typeof parsed.rationale === 'string' ? parsed.rationale.trim() : null;
+      } catch {
+        parseError = true;
+      }
+
+      res.json({
+        ok: true,
+        modelId,
+        provider,
+        temperature: temperatureLogged,
+        thinkingLevel: thinkingLevelLogged,
+        rawOutput: reply.rawOutput,
+        verdict,
+        rationale,
+        parseError,
+        latencyMs,
+        promptTokens: reply.promptTokens,
+        outputTokens: reply.outputTokens,
+        thinkingTokens: reply.thinkingTokens,
+        totalTokens: reply.totalTokens,
+        timestampIso: new Date().toISOString(),
+      });
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      const errMsg = err instanceof Error ? err.message : String(err);
+      let statusCode = 500;
+      if (isBillingDepletedError(errMsg)) statusCode = 402;
+      else if (isRateLimitQuotaError(errMsg)) statusCode = 429;
+      else if (/\b404\b|NOT_FOUND/i.test(errMsg)) statusCode = 404;
+      else if (/\b(503|502|504|UNAVAILABLE)\b/i.test(errMsg)) statusCode = 503;
+
+      res.status(200).json({
+        ok: false,
+        modelId,
+        provider,
+        temperature: temperatureLogged,
+        thinkingLevel: thinkingLevelLogged,
+        statusCode,
+        errorMessage: errMsg.slice(0, 400),
+        latencyMs,
+        timestampIso: new Date().toISOString(),
+      });
     }
   });
 

@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "rebuild-all": "tsx scripts/rebuild.ts",
-    "export-benchmark-v1": "tsx scripts/exportBenchmarkV1.ts"
+    "export-benchmark-v1": "tsx scripts/exportBenchmarkV1.ts",
+    "eval-benchmark-v1": "tsx scripts/evalBenchmarkV1.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

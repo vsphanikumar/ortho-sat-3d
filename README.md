@@ -2,6 +2,8 @@
 
 **ORTHO-SAT v2** is a formal-verification visual benchmark factory built for **Track 2: Visual Task Factory**. Rather than relying on diffusion image generation, manual drawing annotation, or LLM-as-a-judge grading, ORTHO-SAT compiles bitwise-reproducible CAD & architectural orthographic blueprints directly from a discrete 3D voxel geometry kernel, certifies every task via an exact **Dual-SAT** solver (`Global-SAT` vs. `Global-UNSAT + Local-SAT` + **Minimal Unsatisfiable Subset (MUS)** proof), and enforces pixel-level anti-shortcut invariants on the final rasterized PNGs.
 
+> **📊 Empirical Evaluation Report (Deliverable 3):** Read [**`FINDINGS.md`**](FINDINGS.md) for the complete 45-task Benchmark v1 scoreboard (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, and `gemini-3.8-flash` thinking probe at `temperature: 0`), quantitative failure taxonomy (*100% Confident UNSAT Hallucination*, *100% Epistemic Overconfidence*, *-80 pp Tier 3 Occlusion Depth Collapse*), and **3 side-by-side visual proof case studies** ([`outputs/benchmark_v1/case_studies/`](outputs/benchmark_v1/case_studies/)).
+
 ---
 
 ## 1. Problem Statement & Track 2 Alignment
@@ -71,6 +73,13 @@ npx tsx scripts/rebuild.ts --seed 42 --count 2 --out dist-seed42
 #     Writes 45 audited 1200x900 PNGs, 45 vector SVGs, manifest.jsonl, and README.md into outputs/benchmark_v1/
 npm run export-benchmark-v1 -- --seed 42 --out outputs/benchmark_v1
 
+# 3d. Evaluate frontier VLMs on outputs/benchmark_v1/manifest.jsonl at temperature=0 (Deliverable 3)
+#     Writes raw verbatim outputs to outputs/benchmark_v1/eval_results.jsonl & syncs public/data/verified_eval_run.jsonl
+npm run eval-benchmark-v1
+
+# 3e. Regenerate the 3 side-by-side visual proof case study diagrams (SVG + PNG) in outputs/benchmark_v1/case_studies/
+npx tsx scripts/generateCaseStudies.ts
+
 # 4. (Optional) Export into the official Hack2skill / Innodata schema adapter template
 npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
 
@@ -78,8 +87,11 @@ npx tsx scripts/exportInnodataFormat.ts --in dist-dataset --out dist-innodata
 npm run dev
 ```
 
-### Pre-Generated Certified Dataset (`outputs/benchmark_v1/`)
-Reviewers can inspect the committed 45-task Three-Regime benchmark directly in this repository without running any build step:
+### Pre-Generated Certified Dataset & Empirical Findings (`outputs/benchmark_v1/` & `FINDINGS.md`)
+Reviewers can inspect the committed 45-task Three-Regime benchmark and Deliverable 3 empirical results directly in this repository without running any build step:
+- **Empirical Findings & Failure Analysis Report:** [**`FINDINGS.md`**](FINDINGS.md) (Headline Scoreboard, Strengths, Failure Taxonomy, and 3 Side-by-Side Visual Proof Case Studies)
+- **Raw VLM Evaluation Results (`temperature: 0`):** [`outputs/benchmark_v1/eval_results.jsonl`](outputs/benchmark_v1/eval_results.jsonl) (90 complete evaluations, 0 errors) & [`outputs/benchmark_v1/eval_results_thinking_probe.jsonl`](outputs/benchmark_v1/eval_results_thinking_probe.jsonl) (16-task `gemini-3.8-flash` thinking probe)
+- **Side-by-Side Visual Proof Cards (SVG + PNG):** [`outputs/benchmark_v1/case_studies/`](outputs/benchmark_v1/case_studies/)
 - **Dataset Overview & Schema:** [`outputs/benchmark_v1/README.md`](outputs/benchmark_v1/README.md) (15 `UNIQUE` · 15 `AMBIGUOUS` · 15 `UNSAT`, evenly split 5 per tier across Tiers 1–3, ASME/ISO & Mechanical/Architectural)
 - **45-Task Manifest & Formal Proofs:** [`outputs/benchmark_v1/manifest.jsonl`](outputs/benchmark_v1/manifest.jsonl)
 - **Audited `1200×900` CAD Blueprints (45 PNGs):** [`outputs/benchmark_v1/images/`](outputs/benchmark_v1/images/)
@@ -90,7 +102,7 @@ Reviewers can inspect the committed 45-task Three-Regime benchmark directly in t
 - **Independent Forward Projector Oracle**: `src/engine/forwardProjector.ts`
 - **Deterministic CAD Vector Renderer & Post-Render Pixel Audit**: `src/engine/renderer.ts`, `src/engine/pixelAudit.ts`
 - **Evaluation Prompt Templates & Strict JSON Schemas**: `src/engine/evalBatchCompiler.ts`, `src/engine/batchFactory.ts`, `server/evalRoutes.ts` (`buildStrictJsonPrompt`)
-- **Headless Seeded Rebuild & Benchmark v1 Export CLIs**: `scripts/rebuild.ts` (`--seed`, `--count`, `--out`), `scripts/exportBenchmarkV1.ts` (`--seed`, `--out`)
+- **Headless Seeded Rebuild, Benchmark v1 Export & Eval CLIs**: `scripts/rebuild.ts`, `scripts/exportBenchmarkV1.ts`, `scripts/evalBenchmarkV1.ts`, `scripts/generateCaseStudies.ts`
 
 ### Environment Variables (`.env.example`)
 All API secrets stay strictly server-side (`process.env`):
